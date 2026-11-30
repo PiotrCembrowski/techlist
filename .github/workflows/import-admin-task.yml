@@ -17,8 +17,18 @@ on:
       map_category:
         description: 'Map a category the latest preview shows as unmapped: "<name>=<our slug>"'
         required: false
+      list_unmapped:
+        description: "List provider features of imported products that have no mapping yet"
+        type: boolean
+        default: false
+      map_features:
+        description: 'Map unmapped features by name, separated by ";": "<name>=<spec key>; …"'
+        required: false
       preview:
         description: "Search text to preview (nothing is imported)"
+        required: false
+      import_ids:
+        description: "Provider IDs to (re-)import, comma-separated (e.g. Q53645452,Q57972349)"
         required: false
       drain:
         description: "Process the queued jobs now and print the preview"
@@ -58,6 +68,9 @@ jobs:
           IN_BRANDS: ${{ inputs.brands }}
           IN_MAP_CATEGORY: ${{ inputs.map_category }}
           IN_PREVIEW: ${{ inputs.preview }}
+          IN_LIST_UNMAPPED: ${{ inputs.list_unmapped }}
+          IN_MAP_FEATURES: ${{ inputs.map_features }}
+          IN_IMPORT_IDS: ${{ inputs.import_ids }}
           IN_DRAIN: ${{ inputs.drain }}
         run: |
           set -euo pipefail
@@ -68,6 +81,13 @@ jobs:
             [ -n "$b" ] && args+=(--brand "$b")
           done
           [ -n "${IN_MAP_CATEGORY:-}" ] && args+=(--map-category "$IN_MAP_CATEGORY")
+          [ "${IN_LIST_UNMAPPED:-false}" = "true" ] && args+=(--list-unmapped)
+          IFS=';' read -ra features <<< "${IN_MAP_FEATURES:-}"
+          for f in "${features[@]}"; do
+            f="$(echo "$f" | xargs)"
+            [ -n "$f" ] && args+=(--map-feature "$f")
+          done
           [ -n "${IN_PREVIEW:-}" ] && args+=(--preview "$IN_PREVIEW")
+          [ -n "${IN_IMPORT_IDS:-}" ] && args+=(--import-ids "$IN_IMPORT_IDS")
           [ "${IN_DRAIN:-false}" = "true" ] && args+=(--drain)
           pnpm import:task "${args[@]}"

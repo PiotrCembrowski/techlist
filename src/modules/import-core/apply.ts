@@ -196,7 +196,15 @@ export async function importNormalizedProduct(
             eq(productSourceRecords.providerProductId, p.providerProductId),
           ),
         );
-      if (existing && existing.payloadHash === p.payloadHash) {
+      // The same payload is skipped — unless a feature that was unmapped last time now maps to a
+      // specification (a mapping was added since), so the new mapping is applied on re-import.
+      const previouslyUnmapped = new Set(
+        ((existing?.unmappedFeatures ?? []) as { externalId?: unknown }[])
+          .map((f) => f.externalId)
+          .filter((id): id is string => typeof id === "string"),
+      );
+      const newlyMapped = p.specs.some((s) => previouslyUnmapped.has(s.externalId));
+      if (existing && existing.payloadHash === p.payloadHash && !newlyMapped) {
         await tx
           .update(productSourceRecords)
           .set({ lastSeenAt: p.retrievedAt })

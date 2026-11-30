@@ -104,6 +104,51 @@ afterEach(() => {
 afterAll(closeDb);
 
 describe("Wikidata import", () => {
+  it("applies a mapping added after import when the same record is imported again", async () => {
+    // Import without the operating-system mapping, publish, then add the mapping and re-import.
+    await db().execute(sql`
+      DELETE FROM provider_mappings WHERE provider = 'wikidata' AND external_id = 'P990013'`);
+    const first = await enqueueProviderJob(ctx(), env, {
+      provider: "wikidata",
+      query: { mode: "ids", values: ["Q990001"] },
+    });
+    await workLoop(db(), { env, workerId: "test-worker", deadline: future(), drain: true });
+    const [product] = await db().select().from(products);
+    await setProductStatus(ctx(), product!.id, "published");
+    const os = () =>
+      db().execute<{ value_text: string | null }>(sql`
+        SELECT s.value_text FROM product_specifications s
+        JOIN specification_definitions d ON d.id = s.specification_definition_id
+        WHERE s.product_id = ${product!.id} AND d.key = 'operating_system'`);
+    expect(await os()).toHaveLength(0);
+    expect(first.id).toBeTruthy();
+
+    const [phones] = await db().select().from(categories).where(eq(categories.slug, "smartphones"));
+    const [osDef] = await db()
+      .select()
+      .from(specificationDefinitions)
+      .where(eq(specificationDefinitions.key, "operating_system"));
+    await db().execute(sql`
+      INSERT INTO provider_mappings (provider, mapping_type, external_id, category_id, target_definition_id)
+      VALUES ('wikidata', 'feature', 'P990013', ${phones!.id}, ${osDef!.id})`);
+    const before = requested.length;
+    const again = await enqueueProviderJob(ctx(), env, {
+      provider: "wikidata",
+      query: { mode: "ids", values: ["Q990001"] },
+    });
+    await workLoop(db(), { env, workerId: "test-worker", deadline: future(), drain: true });
+    expect(requested.length).toBe(before); // served from the response cache
+    const [item] = await db()
+      .select()
+      .from(importJobItems)
+      .where(eq(importJobItems.jobId, again.id));
+    expect(item!.status).not.toBe("unchanged");
+    expect((await os()).map((r) => r.value_text)).toEqual(["Fixture OS 3"]);
+    // Nothing else about the published product changed.
+    const [after] = await db().select().from(products).where(eq(products.id, product!.id));
+    expect(after!.status).toBe("published");
+  });
+
   it("never caches a maxlag error and asks to retry later", async () => {
     maxlag = true;
     const adapter = getAdapter("wikidata")!;

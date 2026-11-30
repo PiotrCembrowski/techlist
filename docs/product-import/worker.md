@@ -67,6 +67,8 @@ GitHub may delay or skip scheduled runs under load; “Run workflow” starts on
 through the same audited services as the admin: `--provider <key>` with `--brand <name>` (create
 if missing), `--map-category "<name>=<our slug>"` (maps the provider category that the latest
 preview shows as unmapped under that name — the ID is read from the preview), `--preview "<text>"`
-(queue a dry-run search) and `--drain` (process due jobs now and print which records are eligible
-and why not). For production, run it from Actions → **Import admin task** → Run workflow; it uses
+(queue a dry-run search), `--list-unmapped` (features of imported products with no mapping yet),
+`--map-feature "<name>=<spec key>"` (map one of those by name), `--import-ids "<id>,…"` (import or
+re-import provider IDs — a re-import applies mappings added since) and `--drain` (process due jobs
+now and print the results). For production, run it from Actions → **Import admin task** → Run workflow; it uses
 the same environment as the worker and never runs on a schedule.

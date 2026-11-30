@@ -1,8 +1,9 @@
 # Runs provider import jobs on a schedule for hosts without an always-on process (e.g. Vercel).
 # Free for public repositories; private repositories use the account's included Actions minutes.
 # OFF until you opt in: set the variable IMPORT_WORKER_ENABLED=true and the secrets below, either
-# in the repository's "Production" environment (Settings → Environments → Production) or at
-# repository level (Settings → Secrets and variables → Actions). See docs/product-import/worker.md.
+# in the repository environment named "DATABASE_URL" (Settings → Environments; that is the name
+# the owner gave it) or at repository level (Settings → Secrets and variables → Actions). See
+# docs/product-import/worker.md.
 name: Import worker
 
 on:
@@ -18,10 +19,10 @@ jobs:
   drain:
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    # The job reads its settings from the "Production" environment (repository-level secrets and
-    # variables work too). Environment variables are not visible to a job-level `if:`, so the
-    # opt-in check is the first step and every later step depends on it.
-    environment: Production
+    # The job reads its settings from the environment named "DATABASE_URL" (repository-level
+    # secrets and variables work too). Environment variables are not visible to a job-level `if:`,
+    # so the opt-in check is the first step and every later step depends on it.
+    environment: DATABASE_URL
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       AUTH_SECRET: ${{ secrets.AUTH_SECRET }}

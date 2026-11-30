@@ -192,8 +192,11 @@ describe("Action API responses", () => {
   };
 
   it("turns maxlag and rate limits into retry-later errors, other errors into failures", () => {
-    const lag = err(200, { error: { code: "maxlag", info: "Waiting for a replica" } });
-    expect(lag).toMatchObject({ retryable: true, retryAfterMs: 5_000 });
+    const lag = err(200, {
+      error: { code: "maxlag", info: "Waiting for db-fixture: 7 seconds lagged." },
+    });
+    expect(lag).toMatchObject({ retryable: true, retryAfterMs: 30_000 });
+    expect(lag.message).toMatch(/maxlag\): Waiting for db-fixture: 7 seconds lagged/);
     expect(err(200, { error: { code: "ratelimited" } })).toMatchObject({ retryable: true });
     expect(err(200, { error: { code: "no-such-entity" } })).toMatchObject({ retryable: false });
     expect(err(403, {}).message).toMatch(/WIKIDATA_USER_AGENT/);

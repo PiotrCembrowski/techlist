@@ -109,7 +109,7 @@ describe("Wikidata import", () => {
     const adapter = getAdapter("wikidata")!;
     await expect(
       adapter.fetchById!("Q990001", { db: db(), http: httpClientFor(adapter, env, db()) }),
-    ).rejects.toMatchObject({ retryable: true, retryAfterMs: 5_000 });
+    ).rejects.toMatchObject({ retryable: true, retryAfterMs: 30_000 });
     const [cached] = await db().execute<{ n: number }>(sql`
       SELECT count(*)::int AS n FROM provider_response_cache WHERE provider = 'wikidata'`);
     expect(Number(cached!.n)).toBe(0);

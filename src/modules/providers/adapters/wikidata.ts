@@ -152,9 +152,13 @@ export function parseApiBody<T>(status: number, body: string, schema: z.ZodType<
   }
   const err = apiError.safeParse(json);
   if (err.success) {
-    const { code } = err.data.error;
-    // Manual:Maxlag — pause at least 5 s; the job is rescheduled instead of failing items.
-    if (code === "maxlag") throw fail("database lag (maxlag); retrying later", status, true, 5_000);
+    const { code, info } = err.data.error;
+    // Manual:Maxlag — pause at least 5 s (we wait 30 s); the job is rescheduled, not failed. The
+    // API's own text names what is lagging and by how much, which helps tell blips from outages.
+    if (code === "maxlag") {
+      const detail = info ? `: ${info.replace(/\s+/g, " ").trim().slice(0, 160)}` : "";
+      throw fail(`database lag (maxlag)${detail}; retrying later`, status, true, 30_000);
+    }
     if (code === "ratelimited") throw fail("rate limited by the API", status, true, 60_000);
     throw fail(`API error "${code}"`, status);
   }

@@ -50,7 +50,9 @@ Actions); environment values win when both exist:
 - Secrets `DATABASE_URL` and `AUTH_SECRET` (the production values), plus the provider secrets you
   use (`ICECAT_*`), and variables `WIKIDATA_USER_AGENT`, `UPCITEMDB_ENABLED`, `UPCITEMDB_DAILY_BUDGET`.
 
-While it is off, each run stops after its first step with a notice. If that environment
+While it is off, each run stops after its first step with a notice. A drain run that finds nothing
+due right now, but a job due again within its time budget (e.g. after a provider asked to retry in
+30 s), waits for it instead of exiting. If that environment
 has protection rules (required reviewers, a wait timer, branch restrictions), scheduled runs wait
 for them: allow the `main` branch and do not require reviewers for this workflow. Each run is
 recorded as a deployment to that environment in GitHub's Deployments list.

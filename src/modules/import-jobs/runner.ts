@@ -344,6 +344,14 @@ async function processItem(
  * Worker loop: claims and runs jobs until the deadline. `drain` stops when nothing is runnable;
  * otherwise it polls. Returns the number of jobs it worked on.
  */
+/** When the earliest queued provider job becomes due (null when none is queued). */
+export async function nextDueAt(db: DbOrTx): Promise<Date | null> {
+  const [row] = await db.execute<{ run_after: string | null }>(sql`
+    SELECT min(run_after)::text AS run_after FROM import_jobs
+    WHERE kind = 'provider' AND status = 'queued'`);
+  return row?.run_after ? new Date(row.run_after) : null;
+}
+
 export async function workLoop(
   db: DbOrTx,
   opts: {
@@ -363,7 +371,16 @@ export async function workLoop(
     if (opts.maxJobs !== undefined && worked >= opts.maxJobs) break;
     const job = await claimNextJob(db, opts.workerId);
     if (!job) {
-      if (opts.drain) break;
+      if (opts.drain) {
+        // A drain run (e.g. the scheduled workflow) waits for a job that is due again within its
+        // time budget — e.g. one rescheduled after a provider asked to retry in 30 s — instead
+        // of leaving it until the next scheduled run.
+        const next = await nextDueAt(db);
+        const wait = next ? next.getTime() - Date.now() : null;
+        if (wait === null || Date.now() + Math.max(wait, 0) >= opts.deadline.getTime()) break;
+        await sleep(Math.min(Math.max(wait, 250), 60_000));
+        continue;
+      }
       await sleep(opts.pollMs ?? 10_000);
       continue;
     }

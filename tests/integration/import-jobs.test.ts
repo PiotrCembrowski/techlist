@@ -137,6 +137,47 @@ describe("queueing provider jobs", () => {
 describe("running jobs", () => {
   beforeEach(() => confirmLicence("fixture"));
 
+  it("a drain run waits for a job due again within its budget, not for later ones", async () => {
+    const job = await enqueueProviderJob(ctx(), env, {
+      provider: "fixture",
+      query: { mode: "ids", values: ["FIX-1001"], dryRun: true },
+    });
+    // Due in ~1.5 s (as after a provider's "retry in 30 s", shortened for the test).
+    await db().execute(
+      sql`UPDATE import_jobs SET run_after = now() + interval '1500 milliseconds' WHERE id = ${job.id}`,
+    );
+    const started = Date.now();
+    const worked = await workLoop(db(), {
+      env,
+      workerId: "test-worker",
+      deadline: new Date(Date.now() + 20_000),
+      drain: true,
+    });
+    expect(worked).toBe(1);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+    expect((await getProviderJob(db(), job.id))!.job.status).toBe("committed");
+
+    // Due after the run's deadline: the run ends at once and leaves it for the next run.
+    const later = await enqueueProviderJob(ctx(), env, {
+      provider: "fixture",
+      query: { mode: "ids", values: ["FIX-1002"], dryRun: true },
+    });
+    await db().execute(
+      sql`UPDATE import_jobs SET run_after = now() + interval '1 hour' WHERE id = ${later.id}`,
+    );
+    const t0 = Date.now();
+    expect(
+      await workLoop(db(), {
+        env,
+        workerId: "test-worker",
+        deadline: new Date(Date.now() + 20_000),
+        drain: true,
+      }),
+    ).toBe(0);
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    expect((await getProviderJob(db(), later.id))!.job.status).toBe("queued");
+  });
+
   it("previews a search without writing to the catalogue", async () => {
     const job = await enqueueProviderJob(ctx(), env, {
       provider: "fixture",

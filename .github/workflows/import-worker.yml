@@ -1,7 +1,8 @@
 # Runs provider import jobs on a schedule for hosts without an always-on process (e.g. Vercel).
 # Free for public repositories; private repositories use the account's included Actions minutes.
-# OFF until you opt in: set the repository variable IMPORT_WORKER_ENABLED=true and the secrets
-# below (Settings → Secrets and variables → Actions). See docs/product-import/worker.md.
+# OFF until you opt in: set the variable IMPORT_WORKER_ENABLED=true and the secrets below, either
+# in the repository's "Production" environment (Settings → Environments → Production) or at
+# repository level (Settings → Secrets and variables → Actions). See docs/product-import/worker.md.
 name: Import worker
 
 on:
@@ -15,9 +16,12 @@ concurrency:
 
 jobs:
   drain:
-    if: vars.IMPORT_WORKER_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    # The job reads its settings from the "Production" environment (repository-level secrets and
+    # variables work too). Environment variables are not visible to a job-level `if:`, so the
+    # opt-in check is the first step and every later step depends on it.
+    environment: Production
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
@@ -28,12 +32,28 @@ jobs:
       UPCITEMDB_ENABLED: ${{ vars.UPCITEMDB_ENABLED }}
       UPCITEMDB_DAILY_BUDGET: ${{ vars.UPCITEMDB_DAILY_BUDGET }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - name: Check that the worker is enabled
+        id: gate
+        env:
+          ENABLED: ${{ vars.IMPORT_WORKER_ENABLED }}
+        run: |
+          if [ "$ENABLED" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Import worker is off: set the variable IMPORT_WORKER_ENABLED=true to enable it."
+          fi
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: pnpm/action-setup@v4
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - if: steps.gate.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
       - name: Process due import jobs (8-minute budget)
+        if: steps.gate.outputs.enabled == 'true'
         run: pnpm worker --drain --max-minutes 8 --enqueue-sync

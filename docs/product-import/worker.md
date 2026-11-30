@@ -40,11 +40,18 @@ Every run also deletes expired cached responses and quota rows older than 90 day
 
 ### Enabling the scheduled workflow
 
-It does nothing until you opt in (Settings → Secrets and variables → Actions):
+It does nothing until you opt in. The job runs in the repository's **Production** environment,
+so put the settings either there (Settings → Environments → Production) or at repository level
+(Settings → Secrets and variables → Actions); environment values win when both exist:
 
 - Variable `IMPORT_WORKER_ENABLED` = `true`, variable `SITE_URL`.
 - Secrets `DATABASE_URL` and `AUTH_SECRET` (the production values), plus the provider secrets you
   use (`ICECAT_*`), and variables `WIKIDATA_USER_AGENT`, `UPCITEMDB_ENABLED`, `UPCITEMDB_DAILY_BUDGET`.
+
+While it is off, each run stops after its first step with a notice. If the Production environment
+has protection rules (required reviewers, a wait timer, branch restrictions), scheduled runs wait
+for them: allow the `main` branch and do not require reviewers for this workflow. Each run is
+recorded as a deployment to Production in GitHub's Deployments list.
 
 The workflow connects to the production database: give it a database role that only needs the
 app's normal permissions, and check the provider's daily limits before setting a short schedule.

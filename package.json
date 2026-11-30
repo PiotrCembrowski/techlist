@@ -31,6 +31,7 @@
     "admin:create": "tsx scripts/admin/create.ts",
     "catalog:bootstrap": "tsx scripts/catalog/bootstrap.ts",
     "worker": "tsx scripts/worker/run.ts",
+    "import:task": "tsx scripts/import/task.ts",
     "perf:bench": "tsx scripts/perf/bench.ts"
   },
   "dependencies": {

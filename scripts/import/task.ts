@@ -10,9 +10,16 @@
  *                                        provider shows as unmapped under <name> (its ID is read
  *                                        from that preview, never typed) to our category <slug>.
  *                                        Repeatable.
+ *   --list-unmapped                      Print the provider features of imported products that no
+ *                                        mapping covers yet (name, ID, example value, category).
+ *   --map-feature "<name>=<spec key>"    Map the unmapped feature listed under <name> (its ID is read
+ *                                        from the imported records, never typed) to our
+ *                                        specification <key> in that feature's category. Repeatable.
  *   --preview "<search text>"            Queue a preview (dry run, nothing imported) of that search.
+ *   --import-ids "<id>,<id>"             Queue an import of these provider IDs (e.g. to apply new
+ *                                        feature mappings to products imported earlier).
  *   --drain                              Then process due jobs (up to 6 minutes) and print the
- *                                        preview: which records are eligible, and why not.
+ *                                        preview or import results.
  */
 import "dotenv/config";
 import { parseArgs } from "node:util";
@@ -22,6 +29,7 @@ import { categories, importJobItems, importJobs } from "@/db/schema";
 import { closeDb, getDb } from "@/lib/db";
 import { createBrand, findBrandByNameOrAlias } from "@/modules/brands/service";
 import { saveMapping } from "@/modules/import-center/service";
+import { unmappedFeatureReport } from "@/modules/import-core/reports";
 import type { RecordPreview } from "@/modules/import-jobs/preview";
 import { workLoop } from "@/modules/import-jobs/runner";
 import { enqueueProviderJob, getProviderJob } from "@/modules/import-jobs/service";
@@ -33,7 +41,10 @@ const { values: args } = parseArgs({
     provider: { type: "string" },
     brand: { type: "string", multiple: true, default: [] },
     "map-category": { type: "string", multiple: true, default: [] },
+    "list-unmapped": { type: "boolean", default: false },
+    "map-feature": { type: "string", multiple: true, default: [] },
     preview: { type: "string" },
+    "import-ids": { type: "string" },
     drain: { type: "boolean", default: false },
   },
 });
@@ -87,8 +98,59 @@ async function main() {
     );
   }
 
+  if (args["list-unmapped"] || args["map-feature"].length) {
+    const unmapped = await unmappedFeatureReport(db, provider, { limit: 1000 });
+    if (args["list-unmapped"]) {
+      console.log(`Unmapped features of imported ${provider} products: ${unmapped.length}`);
+      for (const u of unmapped)
+        console.log(
+          `  ${u.categorySlug}  ${u.externalId}  "${u.name}"  e.g. ${u.exampleValue ?? "—"}` +
+            `${u.exampleUnit ? ` ${u.exampleUnit}` : ""}  (${u.products} product${u.products === 1 ? "" : "s"})`,
+        );
+    }
+    for (const spec of args["map-feature"]) {
+      const [rawName, rawKey] = spec.split("=");
+      const name = rawName?.trim().toLowerCase() ?? "";
+      const key = rawKey?.trim() ?? "";
+      if (!name || !key)
+        throw new Error(`--map-feature must look like "operating system=operating_system"`);
+      const hits = unmapped.filter((u) => u.name.trim().toLowerCase() === name);
+      if (hits.length === 0) {
+        console.log(`Feature "${rawName}": not among the unmapped features; nothing mapped`);
+        continue;
+      }
+      for (const hit of hits) {
+        const [cat] = await db
+          .select()
+          .from(categories)
+          .where(eq(categories.slug, hit.categorySlug));
+        await saveMapping(ctx, {
+          provider,
+          mappingType: "feature",
+          externalId: hit.externalId,
+          externalName: hit.name,
+          categoryId: cat!.id,
+          definitionKey: key,
+        });
+        console.log(`Feature "${hit.name}" (${hit.externalId}) mapped to ${cat!.name} › ${key}`);
+      }
+    }
+  }
+
   let jobId: string | null = null;
-  if (args.preview?.trim()) {
+  const ids = (args["import-ids"] ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (ids.length) {
+    const job = await enqueueProviderJob(ctx, env, {
+      provider,
+      query: { mode: "ids", values: ids },
+    });
+    jobId = job.id;
+    console.log(`Import queued: job ${job.id} (${ids.join(", ")})`);
+  }
+  if (args.preview?.trim() && !jobId) {
     const job = await enqueueProviderJob(ctx, env, {
       provider,
       query: { mode: "search", text: args.preview.trim(), dryRun: true },
@@ -113,12 +175,33 @@ async function main() {
       `Job ${jobId}: ${data?.job.status}${data?.job.lastError ? ` — ${data.job.lastError}` : ""}`,
     );
     for (const item of data?.items ?? []) {
+      const records =
+        (
+          item.result as {
+            records?: {
+              providerProductId: string;
+              status: string;
+              changes: number;
+              notes: string[];
+            }[];
+          } | null
+        )?.records ?? [];
+      for (const r of records)
+        console.log(
+          `  ${r.status}  ${r.providerProductId}  ${r.changes} change(s)` +
+            (r.notes?.length ? `  notes: ${r.notes.join("; ")}` : ""),
+        );
+      if (item.error) console.log(`  ${item.status}  ${item.externalKey}  ${item.error}`);
       for (const p of (item.result as { preview?: RecordPreview[] } | null)?.preview ?? []) {
         console.log(
           `  ${p.eligible ? "ELIGIBLE " : "not eligible"}  ${p.providerProductId}  ${p.brand ?? "?"} ${p.name ?? "?"}` +
             `  category: ${p.category.mappedTo ?? `unmapped "${p.category.name}" (${p.category.externalId})`}` +
             `  specs: ${p.specs.length}` +
-            (p.issues.length ? `  issues: ${p.issues.join("; ")}` : ""),
+            (p.issues.length ? `  issues: ${p.issues.join("; ")}` : "") +
+            (p.specs.length
+              ? `  values: ${p.specs.map((x) => `${x.key}=${x.value}`).join(", ")}`
+              : "") +
+            (p.rejectedFeatures.length ? `  rejected: ${p.rejectedFeatures.join("; ")}` : ""),
         );
       }
     }

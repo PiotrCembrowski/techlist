@@ -60,3 +60,13 @@ recorded as a deployment to that environment in GitHub's Deployments list.
 The workflow connects to the production database: give it a database role that only needs the
 app's normal permissions, and check the provider's daily limits before setting a short schedule.
 GitHub may delay or skip scheduled runs under load; “Run workflow” starts one by hand.
+
+### One-off admin tasks
+
+`pnpm import:task` (`scripts/import/task.ts`) does import administration from the command line,
+through the same audited services as the admin: `--provider <key>` with `--brand <name>` (create
+if missing), `--map-category "<name>=<our slug>"` (maps the provider category that the latest
+preview shows as unmapped under that name — the ID is read from the preview), `--preview "<text>"`
+(queue a dry-run search) and `--drain` (process due jobs now and print which records are eligible
+and why not). For production, run it from Actions → **Import admin task** → Run workflow; it uses
+the same environment as the worker and never runs on a schedule.

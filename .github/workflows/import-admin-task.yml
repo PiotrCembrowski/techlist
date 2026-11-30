@@ -1,0 +1,73 @@
+# Manual, one-off import administration against the production database (scripts/import/task.ts):
+# create brands, map a provider category by the name a preview shows, queue a preview and process
+# it. Runs only when started by hand (Actions → Import admin task → Run workflow), in the same
+# environment as the import worker. Every change is audited like an admin change.
+name: Import admin task
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "Provider key (e.g. wikidata, icecat)"
+        required: true
+        default: wikidata
+      brands:
+        description: "Brands to create if missing, comma-separated (e.g. OnePlus)"
+        required: false
+      map_category:
+        description: 'Map a category the latest preview shows as unmapped: "<name>=<our slug>"'
+        required: false
+      preview:
+        description: "Search text to preview (nothing is imported)"
+        required: false
+      drain:
+        description: "Process the queued jobs now and print the preview"
+        type: boolean
+        default: true
+
+concurrency:
+  group: import-worker
+  cancel-in-progress: false
+
+jobs:
+  task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: DATABASE_URL
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      ICECAT_USERNAME: ${{ secrets.ICECAT_USERNAME }}
+      ICECAT_API_TOKEN: ${{ secrets.ICECAT_API_TOKEN }}
+      WIKIDATA_USER_AGENT: ${{ vars.WIKIDATA_USER_AGENT }}
+      UPCITEMDB_ENABLED: ${{ vars.UPCITEMDB_ENABLED }}
+      UPCITEMDB_DAILY_BUDGET: ${{ vars.UPCITEMDB_DAILY_BUDGET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run the task
+        # Inputs are passed as environment variables and quoted, never pasted into the script.
+        env:
+          IN_PROVIDER: ${{ inputs.provider }}
+          IN_BRANDS: ${{ inputs.brands }}
+          IN_MAP_CATEGORY: ${{ inputs.map_category }}
+          IN_PREVIEW: ${{ inputs.preview }}
+          IN_DRAIN: ${{ inputs.drain }}
+        run: |
+          set -euo pipefail
+          args=(--provider "$IN_PROVIDER")
+          IFS=',' read -ra brands <<< "${IN_BRANDS:-}"
+          for b in "${brands[@]}"; do
+            b="$(echo "$b" | xargs)"
+            [ -n "$b" ] && args+=(--brand "$b")
+          done
+          [ -n "${IN_MAP_CATEGORY:-}" ] && args+=(--map-category "$IN_MAP_CATEGORY")
+          [ -n "${IN_PREVIEW:-}" ] && args+=(--preview "$IN_PREVIEW")
+          [ "${IN_DRAIN:-false}" = "true" ] && args+=(--drain)
+          pnpm import:task "${args[@]}"

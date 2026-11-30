@@ -378,7 +378,10 @@ export async function workLoop(
         const next = await nextDueAt(db);
         const wait = next ? next.getTime() - Date.now() : null;
         if (wait === null || Date.now() + Math.max(wait, 0) >= opts.deadline.getTime()) break;
-        await sleep(Math.min(Math.max(wait, 250), 60_000));
+        // Short steps, so a stop signal (SIGINT/SIGTERM sets shouldStop) is honoured promptly.
+        const until = Date.now() + Math.min(Math.max(wait, 250), 60_000);
+        while (Date.now() < until && !opts.shouldStop?.())
+          await sleep(Math.min(2_000, until - Date.now()));
         continue;
       }
       await sleep(opts.pollMs ?? 10_000);

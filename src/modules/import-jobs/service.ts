@@ -249,8 +249,16 @@ export async function importFromPreview(
   jobId: string,
   selected?: ReadonlySet<string>,
 ) {
-  const data = await getProviderJob(ctx.db, jobId);
-  if (!data) throw new ValidationError("Unknown job");
+  const [job] = await ctx.db.select().from(importJobs).where(eq(importJobs.id, jobId));
+  if (!job || job.kind !== "provider") throw new ValidationError("Unknown job");
+  // Every item of the preview (a job has at most IMPORT_JOB_MAX_ITEMS ≤ 5000), not a page of them.
+  const items = await ctx.db
+    .select()
+    .from(importJobItems)
+    .where(eq(importJobItems.jobId, jobId))
+    .orderBy(importJobItems.seq)
+    .limit(5000);
+  const data = { job, items };
   const previews = data.items.flatMap((i) =>
     ((i.result as { preview?: RecordPreview[] } | null)?.preview ?? []).map((p) => ({
       item: i,

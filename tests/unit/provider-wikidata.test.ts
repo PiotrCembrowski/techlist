@@ -283,7 +283,8 @@ describe("Wikidata adapter", () => {
     ]);
     for (const u of calls) {
       expect(u.pathname).toBe("/w/api.php");
-      expect(u.searchParams.get("maxlag")).toBe("5");
+      // No maxlag on read requests (D86): Wikidata's value includes the query service's lag.
+      expect(u.searchParams.has("maxlag")).toBe(false);
       expect(u.searchParams.get("format")).toBe("json");
     }
     expect(calls[0]!.searchParams.get("props")).toBe("labels|descriptions|claims");

@@ -15,7 +15,8 @@
  *   --map-feature "<name>=<spec key>"    Map the unmapped feature listed under <name> (its ID is read
  *                                        from the imported records, never typed) to our
  *                                        specification <key> in that feature's category. Repeatable.
- *   --preview "<search text>"            Queue a preview (dry run, nothing imported) of that search.
+ *   --preview "<search text>"            Queue a preview (dry run, nothing imported) of that search;
+ *                                        "job:<uuid>" uses an existing preview job instead.
  *   --import-ids "<id>,<id>"             Queue an import of these provider IDs (e.g. to apply new
  *                                        feature mappings to products imported earlier).
  *   --max-items <n>                      Item cap for the preview (≤ IMPORT_JOB_MAX_ITEMS).
@@ -162,7 +163,11 @@ async function main() {
     jobId = job.id;
     console.log(`Import queued: job ${job.id} (${ids.join(", ")})`);
   }
-  if (args.preview?.trim() && !jobId) {
+  const existing = /^job:([0-9a-f-]{36})$/i.exec(args.preview?.trim() ?? "");
+  if (existing && !jobId) {
+    jobId = existing[1]!;
+    console.log(`Using existing preview job ${jobId}`);
+  } else if (args.preview?.trim() && !jobId) {
     const job = await enqueueProviderJob(ctx, env, {
       provider,
       query: { mode: "search", text: args.preview.trim(), dryRun: true },
@@ -214,12 +219,19 @@ async function report(jobId: string) {
   const bump = (k: string) => tally.set(k, (tally.get(k) ?? 0) + 1);
   for (const item of items) {
     bump(`item ${item.status}`);
-    type Rec = { providerProductId: string; status: string; changes: number; notes: string[] };
+    type Rec = {
+      providerProductId: string;
+      status: string;
+      changes: number;
+      notes: string[];
+      rejected?: string[];
+    };
     for (const r of (item.result as { records?: Rec[] } | null)?.records ?? []) {
       bump(`record ${r.status}`);
       lines.push(
         `  ${r.status}  ${r.providerProductId}  ${r.changes} change(s)` +
-          (r.notes?.length ? `  notes: ${r.notes.join("; ")}` : ""),
+          (r.notes?.length ? `  notes: ${r.notes.join("; ")}` : "") +
+          (r.rejected?.length ? `  rejected: ${r.rejected.join("; ")}` : ""),
       );
     }
     if (item.error) lines.push(`  ${item.status}  ${item.externalKey}  ${item.error}`);

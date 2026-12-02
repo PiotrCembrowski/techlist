@@ -282,6 +282,7 @@ async function processItem(
       });
       return "continue";
     }
+    const rejectedByRecord: string[][] = [];
     const outcomes: ImportOutcome[] = [];
     for (const record of records) {
       const key = record.categoryExternalId ?? "";
@@ -294,11 +295,15 @@ async function processItem(
         category,
         c.adapter.recordConfidence?.(record) ?? 0.7,
       );
+      const normalized = normalizeRecord(record, nctx);
+      rejectedByRecord.push(
+        normalized.rejectedFeatures.map((r) => `${r.feature.name}: ${r.reason}`).slice(0, 20),
+      );
       outcomes.push(
         await importNormalizedProduct(
           { db, actorId: null },
           {
-            product: normalizeRecord(record, nctx),
+            product: normalized,
             source: { id: c.source.id, provider: record.provider, licence: c.adapter.licence },
             category,
             raw: record,
@@ -326,6 +331,8 @@ async function processItem(
           reviewItemIds: o.reviewItemIds,
           notes: o.notes,
           changes: o.changes.length,
+          // Mapped values that did not fit their specification (shown by `pnpm import:task`).
+          rejected: rejectedByRecord[i] ?? [],
         })),
       },
     });

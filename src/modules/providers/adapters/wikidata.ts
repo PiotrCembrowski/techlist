@@ -52,7 +52,6 @@ const SEARCH_PAGE = 50;
 const MAX_SEARCH_HITS = 5000;
 /** Search hits fetched with their claims per request. */
 const HIT_DETAILS_BATCH = 20;
-const MAXLAG = "5";
 
 const PROP = {
   instanceOf: "P31",
@@ -391,7 +390,11 @@ export function createWikidataAdapter(): ProviderAdapter {
     ctx: ProviderContext,
     cache = true,
   ): Promise<{ data: T; body: string }> {
-    const q = new URLSearchParams({ format: "json", maxlag: MAXLAG, ...params });
+    // No `maxlag` (D86): all our requests are reads, and on Wikidata the value also counts the
+    // query service's update lag (e.g. "Waiting for wdqs1020: 15.8 seconds lagged"), a service we
+    // don't use, which kept every import waiting. Rate limits and Retry-After still apply; a
+    // maxlag error, should one come, still reschedules the job and is never cached.
+    const q = new URLSearchParams({ format: "json", ...params });
     const res = await ctx.http.request(`${base}?${q.toString()}`, {
       cacheTtlSeconds: cache ? cacheTtlSeconds : undefined,
       cacheable: isCacheableBody,

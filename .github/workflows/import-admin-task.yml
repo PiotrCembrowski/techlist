@@ -15,7 +15,7 @@ on:
         description: 'Brands to create if missing, comma-separated; aliases after "=", separated by "|" (e.g. Samsung=Samsung Electronics|Samsung Galaxy, HTC)'
         required: false
       map_category:
-        description: 'Map a category the latest preview shows as unmapped: "<name>=<our slug>"'
+        description: 'Map categories the latest previews show as unmapped, separated by ";": "<name>=<our slug>; …"'
         required: false
       list_unmapped:
         description: "List provider features of imported products that have no mapping yet"
@@ -90,7 +90,11 @@ jobs:
             b="$(echo "$b" | xargs)"
             [ -n "$b" ] && args+=(--brand "$b")
           done
-          [ -n "${IN_MAP_CATEGORY:-}" ] && args+=(--map-category "$IN_MAP_CATEGORY")
+          IFS=';' read -ra cats <<< "${IN_MAP_CATEGORY:-}"
+          for c in "${cats[@]}"; do
+            c="$(echo "$c" | xargs)"
+            [ -n "$c" ] && args+=(--map-category "$c")
+          done
           [ "${IN_LIST_UNMAPPED:-false}" = "true" ] && args+=(--list-unmapped)
           IFS=';' read -ra features <<< "${IN_MAP_FEATURES:-}"
           for f in "${features[@]}"; do

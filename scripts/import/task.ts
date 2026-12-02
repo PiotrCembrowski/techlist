@@ -28,12 +28,13 @@
  */
 import "dotenv/config";
 import { parseArgs } from "node:util";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getEnv } from "@/config/env";
-import { categories, importJobItems, importJobs } from "@/db/schema";
+import { brands, categories, importJobItems, importJobs } from "@/db/schema";
 import { closeDb, getDb } from "@/lib/db";
 import { createBrand, findBrandByNameOrAlias, updateBrand } from "@/modules/brands/service";
 import { saveMapping } from "@/modules/import-center/service";
+import { resolveBrand } from "@/modules/import-core/match";
 import { unmappedFeatureReport } from "@/modules/import-core/reports";
 import type { RecordPreview } from "@/modules/import-jobs/preview";
 import { workLoop } from "@/modules/import-jobs/runner";
@@ -74,11 +75,39 @@ async function main() {
     // (e.g. a company name or a product line), so their records match it.
     const [rawName, rawAliases] = spec.split("=");
     const name = rawName!.trim();
-    const aliases = (rawAliases ?? "")
-      .split("|")
-      .map((a) => a.trim())
-      .filter((a) => a && a.toLowerCase() !== name.toLowerCase());
-    const existing = await findBrandByNameOrAlias(db, name);
+    // The brand as the importer would match it (spelling, corporate suffixes, mappings), so e.g.
+    // "Acme Corp" next to an existing "Acme" is not created as a second, clashing brand.
+    const literal = await findBrandByNameOrAlias(db, name);
+    const matched = literal ? null : await resolveBrand(db, provider, name);
+    if (matched?.kind === "ambiguous") {
+      console.log(`Brand "${name}": matches several existing brands; nothing changed`);
+      continue;
+    }
+    const existing =
+      literal ??
+      (matched?.kind === "found" ? await findBrandByNameOrAlias(db, matched.name) : null);
+    const aliases: string[] = [];
+    for (const alias of (rawAliases ?? "").split("|").map((a) => a.trim())) {
+      if (!alias || alias.toLowerCase() === name.toLowerCase()) continue;
+      // A spelling another brand already matches would become ambiguous (records using it would
+      // be held back for review), so it is reported instead of added. The check is the importer's
+      // own brand matching (normalised spelling, corporate suffixes, brand mappings).
+      const owner = await resolveBrand(db, provider, alias);
+      const ownerIds =
+        owner.kind === "found" ? [owner.brandId] : owner.kind === "ambiguous" ? owner.brandIds : [];
+      const others = ownerIds.filter((id) => id !== existing?.id);
+      if (others.length) {
+        const names = await db
+          .select({ name: brands.name })
+          .from(brands)
+          .where(inArray(brands.id, others));
+        console.log(
+          `Alias "${alias}" for "${name}": already matches brand ${names.map((b) => `"${b.name}"`).join(", ")}; skipped`,
+        );
+        continue;
+      }
+      aliases.push(alias);
+    }
     if (!existing) {
       const created = await createBrand(ctx, { name, aliases });
       console.log(

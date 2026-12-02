@@ -74,11 +74,21 @@ async function main() {
     // (e.g. a company name or a product line), so their records match it.
     const [rawName, rawAliases] = spec.split("=");
     const name = rawName!.trim();
-    const aliases = (rawAliases ?? "")
-      .split("|")
-      .map((a) => a.trim())
-      .filter((a) => a && a.toLowerCase() !== name.toLowerCase());
     const existing = await findBrandByNameOrAlias(db, name);
+    const aliases: string[] = [];
+    for (const alias of (rawAliases ?? "").split("|").map((a) => a.trim())) {
+      if (!alias || alias.toLowerCase() === name.toLowerCase()) continue;
+      // A spelling another brand already uses would become ambiguous (records using it would be
+      // held back for review), so it is reported instead of added.
+      const owner = await findBrandByNameOrAlias(db, alias);
+      if (owner && owner.id !== existing?.id) {
+        console.log(
+          `Alias "${alias}" for "${name}": already used by brand "${owner.name}"; skipped`,
+        );
+        continue;
+      }
+      aliases.push(alias);
+    }
     if (!existing) {
       const created = await createBrand(ctx, { name, aliases });
       console.log(

@@ -69,6 +69,8 @@ if missing), `--map-category "<name>=<our slug>"` (maps the provider category th
 preview shows as unmapped under that name — the ID is read from the preview), `--preview "<text>"`
 (queue a dry-run search), `--list-unmapped` (features of imported products with no mapping yet),
 `--map-feature "<name>=<spec key>"` (map one of those by name), `--import-ids "<id>,…"` (import or
-re-import provider IDs — a re-import applies mappings added since) and `--drain` (process due jobs
-now and print the results). For production, run it from Actions → **Import admin task** → Run workflow; it uses
+re-import provider IDs — a re-import applies mappings added since), `--max-items <n>` (bigger
+searches; Wikidata pages its search 50 hits at a time), `--drain` (process due jobs now and print
+totals plus the first records) and `--import-eligible` (after the preview, import all its eligible
+records as “needs review”). For production, run it from Actions → **Import admin task** → Run workflow; it uses
 the same environment as the worker and never runs on a schedule.

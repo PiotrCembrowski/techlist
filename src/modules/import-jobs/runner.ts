@@ -131,7 +131,7 @@ export async function runJob(db: DbOrTx, claimed: ImportJob, opts: RunOptions): 
     // Discovery: a search job turns its hits into items once (checkpointed).
     const checkpoint = (claimed.checkpoint ?? {}) as { discovered?: boolean; totalHits?: number };
     if (query.mode === "search" && !checkpoint.discovered) {
-      const hits = await adapter.search!(query.text!, pctx);
+      const hits = await adapter.search!(query.text!, pctx, { limit: maxItems });
       const keep = hits.slice(0, maxItems);
       if (keep.length)
         await db

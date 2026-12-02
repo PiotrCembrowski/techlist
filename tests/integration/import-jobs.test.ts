@@ -25,6 +25,7 @@ import {
   enqueueProviderJob,
   enqueueSyncJob,
   getProviderJob,
+  importFromPreview,
   retryFailedItems,
 } from "@/modules/import-jobs/service";
 import { ensureProviderSource } from "@/modules/import-jobs/sources";
@@ -136,6 +137,27 @@ describe("queueing provider jobs", () => {
 
 describe("running jobs", () => {
   beforeEach(() => confirmLicence("fixture"));
+
+  it("imports all, or only the selected, eligible records of a finished preview", async () => {
+    const preview = await enqueueProviderJob(ctx(), env, {
+      provider: "fixture",
+      query: { mode: "search", text: "novik lumen", dryRun: true },
+    });
+    await drain();
+    // "Unlisted Brand" records are not eligible; only Novik's three are.
+    const all = await importFromPreview(ctx(), env, preview.id);
+    expect(all.query).toMatchObject({
+      mode: "ids",
+      values: ["FIX-1001", "FIX-1002", "FIX-1003"],
+      fromJobId: preview.id,
+    });
+    await cancelJob(ctx(), all.id);
+    const some = await importFromPreview(ctx(), env, preview.id, new Set(["FIX-1002", "FIX-2001"]));
+    expect(some.query).toMatchObject({ mode: "ids", values: ["FIX-1002"] });
+    await expect(importFromPreview(ctx(), env, preview.id, new Set(["FIX-2001"]))).rejects.toThrow(
+      /at least one eligible/,
+    );
+  });
 
   it("a drain run waits for a job due again within its budget, not for later ones", async () => {
     const job = await enqueueProviderJob(ctx(), env, {

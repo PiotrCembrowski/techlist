@@ -11,12 +11,11 @@ import {
   testProviderConnection,
   updateProviderConfig,
 } from "@/modules/import-center/service";
-import type { RecordPreview } from "@/modules/import-jobs/preview";
 import { ensureProviderSource } from "@/modules/import-jobs/sources";
 import {
   cancelJob,
   enqueueProviderJob,
-  getProviderJob,
+  importFromPreview,
   retryFailedItems,
 } from "@/modules/import-jobs/service";
 import { ensureAdaptersRegistered } from "@/modules/providers/adapters";
@@ -112,37 +111,13 @@ export const retryJobAction = adminAction(async ({ ctx }, fd) => {
 /** From a finished preview job: import the selected (or all eligible) records. */
 export const importFromPreviewAction = adminAction(async ({ ctx }, fd) => {
   await throttle(ctx);
-  const data = await getProviderJob(ctx.db, req(fd, "jobId"));
-  if (!data) throw new ValidationError("Unknown job");
-  const previews = data.items.flatMap((i) =>
-    ((i.result as { preview?: RecordPreview[] } | null)?.preview ?? []).map((p) => ({
-      item: i,
-      p,
-    })),
-  );
   const all = req(fd, "scope") === "all";
-  const selected = new Set(fd.getAll("record").map(String));
-  const chosen = previews.filter(
-    ({ p }) => p.eligible && (all || selected.has(p.providerProductId)),
+  const job = await importFromPreview(
+    ctx,
+    getEnv(),
+    req(fd, "jobId"),
+    all ? undefined : new Set(fd.getAll("record").map(String)),
   );
-  if (chosen.length === 0) throw new ValidationError("Select at least one eligible record");
-  const p = data.job.provider as ProviderKey;
-  ensureAdaptersRegistered(getEnv());
-  const byId = getAdapter(p)?.capabilities.fetchById ?? false;
-  const job = await enqueueProviderJob(ctx, getEnv(), {
-    provider: p,
-    query: byId
-      ? {
-          mode: "ids",
-          values: chosen.map(({ p: r }) => r.providerProductId),
-          fromJobId: data.job.id,
-        }
-      : {
-          mode: "gtin",
-          values: [...new Set(chosen.map(({ item }) => item.externalKey))],
-          fromJobId: data.job.id,
-        },
-  });
   redirect(`/admin/import-center/jobs/${job.id}?queued=1`);
 });
 

@@ -4,8 +4,9 @@
  * admin user as actor). Options, applied in this order:
  *
  *   --provider <key>                     Provider for the options below (e.g. wikidata). Required.
- *   --brand <name>                       Create this brand unless a brand or alias already has it.
- *                                        Repeatable.
+ *   --brand "<name>[=<alias>|<alias>]"   Create this brand unless a brand or alias already has it;
+ *                                        add the aliases (a provider's other spellings, e.g. a
+ *                                        company name or product line). Repeatable.
  *   --map-category "<name>=<our slug>"   Map the provider category that the latest preview of this
  *                                        provider shows as unmapped under <name> (its ID is read
  *                                        from that preview, never typed) to our category <slug>.
@@ -31,7 +32,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getEnv } from "@/config/env";
 import { categories, importJobItems, importJobs } from "@/db/schema";
 import { closeDb, getDb } from "@/lib/db";
-import { createBrand, findBrandByNameOrAlias } from "@/modules/brands/service";
+import { createBrand, findBrandByNameOrAlias, updateBrand } from "@/modules/brands/service";
 import { saveMapping } from "@/modules/import-center/service";
 import { unmappedFeatureReport } from "@/modules/import-core/reports";
 import type { RecordPreview } from "@/modules/import-jobs/preview";
@@ -68,10 +69,32 @@ async function main() {
   if (!isProviderKey(provider))
     throw new Error(`--provider must be a provider key, got "${provider}"`);
 
-  for (const name of args.brand.map((b) => b.trim()).filter(Boolean)) {
+  for (const spec of args.brand.map((b) => b.trim()).filter(Boolean)) {
+    // "Name" or "Name=alias|alias": aliases are the spellings providers use for the same brand
+    // (e.g. a company name or a product line), so their records match it.
+    const [rawName, rawAliases] = spec.split("=");
+    const name = rawName!.trim();
+    const aliases = (rawAliases ?? "")
+      .split("|")
+      .map((a) => a.trim())
+      .filter((a) => a && a.toLowerCase() !== name.toLowerCase());
     const existing = await findBrandByNameOrAlias(db, name);
-    if (existing) console.log(`Brand "${name}": already exists as "${existing.name}"`);
-    else console.log(`Brand "${name}": created (${(await createBrand(ctx, { name })).slug})`);
+    if (!existing) {
+      const created = await createBrand(ctx, { name, aliases });
+      console.log(
+        `Brand "${name}": created (${created.slug})` +
+          (aliases.length ? ` with aliases ${aliases.join(", ")}` : ""),
+      );
+      continue;
+    }
+    const known = new Set([existing.name, ...(existing.aliases ?? [])].map((a) => a.toLowerCase()));
+    const missing = aliases.filter((a) => !known.has(a.toLowerCase()));
+    if (missing.length) {
+      await updateBrand(ctx, existing.id, { aliases: [...(existing.aliases ?? []), ...missing] });
+      console.log(
+        `Brand "${name}": exists as "${existing.name}"; aliases added: ${missing.join(", ")}`,
+      );
+    } else console.log(`Brand "${name}": already exists as "${existing.name}"`);
   }
 
   for (const spec of args["map-category"]) {

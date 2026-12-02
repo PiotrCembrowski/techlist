@@ -64,8 +64,9 @@ GitHub may delay or skip scheduled runs under load; “Run workflow” starts on
 ### One-off admin tasks
 
 `pnpm import:task` (`scripts/import/task.ts`) does import administration from the command line,
-through the same audited services as the admin: `--provider <key>` with `--brand <name>` (create
-if missing), `--map-category "<name>=<our slug>"` (maps the provider category that the latest
+through the same audited services as the admin: `--provider <key>` with
+`--brand "<name>[=<alias>|<alias>]"` (create if missing, and add aliases — the other spellings a
+provider uses, e.g. Wikidata's "Samsung Electronics" or the product line "Samsung Galaxy"), `--map-category "<name>=<our slug>"` (maps the provider category that the latest
 preview shows as unmapped under that name — the ID is read from the preview), `--preview "<text>"`
 (queue a dry-run search), `--list-unmapped` (features of imported products with no mapping yet),
 `--map-feature "<name>=<spec key>"` (map one of those by name), `--import-ids "<id>,…"` (import or

@@ -12,7 +12,7 @@ on:
         required: true
         default: wikidata
       brands:
-        description: "Brands to create if missing, comma-separated (e.g. OnePlus)"
+        description: 'Brands to create if missing, comma-separated; aliases after "=", separated by "|" (e.g. Samsung=Samsung Electronics|Samsung Galaxy, HTC)'
         required: false
       map_category:
         description: 'Map a category the latest preview shows as unmapped: "<name>=<our slug>"'

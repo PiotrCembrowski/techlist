@@ -502,3 +502,12 @@ One entry per non-obvious engineering decision: **decision**, **reason**, **alte
 - **Decision:** An import of a record whose provider payload is unchanged is still skipped ("unchanged"), **unless** one of its features that was unmapped at the last import now maps to a specification; then the record is applied again, so the new mapping fills the empty specification (the usual protection rules still apply). `pnpm import:task` gained `--list-unmapped`, `--map-feature "<name>=<spec key>"` (ID read from the imported records) and `--import-ids`, also as inputs of the manual "Import admin task" workflow.
 - **Reason:** The owner's first Wikidata products were imported with no specifications (nothing was mapped). Adding mappings afterwards had no effect: re-importing the same, unchanged payload only updated `last_seen_at`.
 - **Alternatives:** Always re-apply on import (repeats every write and provenance check for unchanged records); a per-mapping "apply to imported products" job (more machinery for the same effect).
+
+## 2026-12-02 — Bulk imports from Wikidata
+
+### D86. No `maxlag` on Wikidata read requests
+
+- **Decision:** The Wikidata adapter no longer sends `maxlag=5`. It still keeps to 150 requests a minute, one at a time, honours 429/503 with `Retry-After`, and treats a `maxlag` error (should one come) as "retry later" without caching it. Approved by the owner on 2026-12-02.
+- **Reason:** With D84's error text, a 9-minute production run showed every attempt refused with "Waiting for wdqs1020: 15.8 seconds lagged": on Wikidata the maxlag value includes the Wikidata Query Service's update lag. Our requests are reads through the Action API and never touch the query service; maxlag exists to slow down clients whose load would add to replication lag (mainly edits). Waiting for the query service blocked all imports for hours.
+- **Alternatives:** A higher threshold (e.g. 60 s; still stalls when the query service falls far behind); keeping it and waiting (imports run only when the query service catches up).
+- **Also:** Import results record mapped values that were rejected (shown by `pnpm import:task`), `importFromPreview` reads every item of a preview (not the first 2,000), and `--preview "job:<id>"` reuses an existing preview job — the review follow-ups from #8 and #9.

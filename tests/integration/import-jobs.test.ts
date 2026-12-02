@@ -138,6 +138,26 @@ describe("queueing provider jobs", () => {
 describe("running jobs", () => {
   beforeEach(() => confirmLicence("fixture"));
 
+  it("records mapped values that do not fit their specification in the import result", async () => {
+    const [phones] = await db().select().from(categories).where(eq(categories.slug, "smartphones"));
+    const [charging] = await db()
+      .select()
+      .from(specificationDefinitions)
+      .where(eq(specificationDefinitions.key, "charging_power"));
+    // A colour code ("GR-01") mapped to a wattage cannot be parsed.
+    await db().execute(sql`
+      INSERT INTO provider_mappings (provider, mapping_type, external_id, category_id, target_definition_id)
+      VALUES ('fixture', 'feature', 'FIX-colour-code', ${phones!.id}, ${charging!.id})`);
+    const job = await enqueueProviderJob(ctx(), env, {
+      provider: "fixture",
+      query: { mode: "ids", values: ["FIX-1001"] },
+    });
+    await drain();
+    const [item] = await db().select().from(importJobItems).where(eq(importJobItems.jobId, job.id));
+    const [record] = (item!.result as { records: { rejected: string[] }[] }).records;
+    expect(record!.rejected).toEqual([expect.stringMatching(/^Colour code: /)]);
+  });
+
   it("imports all, or only the selected, eligible records of a finished preview", async () => {
     const preview = await enqueueProviderJob(ctx(), env, {
       provider: "fixture",

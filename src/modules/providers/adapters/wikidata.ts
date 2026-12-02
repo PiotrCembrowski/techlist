@@ -46,6 +46,12 @@ const MAX_IMAGES = 3;
 const MAX_FEATURES = 60;
 /** wbgetentities accepts at most 50 IDs per request. */
 const IDS_PER_REQUEST = 50;
+/** Search paging (list=search allows up to 500 per page; smaller pages stay light). */
+const SEARCH_PAGE = 50;
+/** Upper bound for one search (a job's item cap is at most 5000). */
+const MAX_SEARCH_HITS = 5000;
+/** Search hits fetched with their claims per request. */
+const HIT_DETAILS_BATCH = 20;
 const MAXLAG = "5";
 
 const PROP = {
@@ -455,14 +461,29 @@ export function createWikidataAdapter(): ProviderAdapter {
     return wikidataRecord({ ...entity, id }, refs.entities, imgs, hash, new Date());
   }
 
+  /** Item IDs of a search, paged 50 at a time (sroffset) up to `limit`. */
   async function searchIds(srsearch: string, limit: number, ctx: ProviderContext) {
-    const { data } = await api(
-      WIKIDATA_API,
-      { action: "query", list: "search", srsearch, srnamespace: "0", srlimit: String(limit) },
-      searchSchema,
-      ctx,
-    );
-    return data.query.search.map((h) => h.title).filter((t) => QID.test(t));
+    const ids: string[] = [];
+    for (let offset = 0; offset < limit; offset += SEARCH_PAGE) {
+      const size = Math.min(SEARCH_PAGE, limit - offset);
+      const { data } = await api(
+        WIKIDATA_API,
+        {
+          action: "query",
+          list: "search",
+          srsearch,
+          srnamespace: "0",
+          srlimit: String(size),
+          sroffset: String(offset),
+        },
+        searchSchema,
+        ctx,
+      );
+      const titles = data.query.search.map((h) => h.title);
+      ids.push(...titles.filter((t) => QID.test(t)));
+      if (titles.length < size) break; // last page
+    }
+    return [...new Set(ids)];
   }
 
   return {
@@ -524,17 +545,23 @@ export function createWikidataAdapter(): ProviderAdapter {
       return out;
     },
 
-    async search(query, ctx): Promise<ProviderSearchHit[]> {
+    async search(query, ctx, opts): Promise<ProviderSearchHit[]> {
       const text = query.replace(/\s+/g, " ").trim().slice(0, 200);
       if (!text) return [];
+      const limit = Math.max(1, Math.min(opts?.limit ?? 20, MAX_SEARCH_HITS));
       // Product models carry a manufacturer or a brand; this keeps people and places out.
       const ids = await searchIds(
         `${text} haswbstatement:${PROP.manufacturer}|${PROP.brand}`,
-        20,
+        limit,
         ctx,
       );
       if (ids.length === 0) return [];
-      const { entities: found } = await entities(ids, "labels|claims", ctx);
+      // Claims of many items can be large: fetch hit details in smaller batches.
+      const found = new Map<string, Entity>();
+      for (let i = 0; i < ids.length; i += HIT_DETAILS_BATCH) {
+        const part = await entities(ids.slice(i, i + HIT_DETAILS_BATCH), "labels|claims", ctx);
+        for (const [id, e] of part.entities) found.set(id, e);
+      }
       return ids.flatMap((id) => {
         const e = found.get(id);
         if (!e) return [];

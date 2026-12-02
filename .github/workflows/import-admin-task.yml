@@ -30,8 +30,15 @@ on:
       import_ids:
         description: "Provider IDs to (re-)import, comma-separated (e.g. Q53645452,Q57972349)"
         required: false
+      max_items:
+        description: "Item cap for the preview (default: IMPORT_JOB_MAX_ITEMS, 500)"
+        required: false
+      import_eligible:
+        description: "After the preview: import all its eligible records (as needs review)"
+        type: boolean
+        default: false
       drain:
-        description: "Process the queued jobs now and print the preview"
+        description: "Process the queued jobs now and print the results"
         type: boolean
         default: true
 
@@ -42,7 +49,8 @@ concurrency:
 jobs:
   task:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # A preview and an import can each process for up to 9 minutes.
+    timeout-minutes: 25
     environment: DATABASE_URL
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -71,6 +79,8 @@ jobs:
           IN_LIST_UNMAPPED: ${{ inputs.list_unmapped }}
           IN_MAP_FEATURES: ${{ inputs.map_features }}
           IN_IMPORT_IDS: ${{ inputs.import_ids }}
+          IN_MAX_ITEMS: ${{ inputs.max_items }}
+          IN_IMPORT_ELIGIBLE: ${{ inputs.import_eligible }}
           IN_DRAIN: ${{ inputs.drain }}
         run: |
           set -euo pipefail
@@ -89,5 +99,7 @@ jobs:
           done
           [ -n "${IN_PREVIEW:-}" ] && args+=(--preview "$IN_PREVIEW")
           [ -n "${IN_IMPORT_IDS:-}" ] && args+=(--import-ids "$IN_IMPORT_IDS")
+          [ -n "${IN_MAX_ITEMS:-}" ] && args+=(--max-items "$IN_MAX_ITEMS")
+          [ "${IN_IMPORT_ELIGIBLE:-false}" = "true" ] && args+=(--import-eligible)
           [ "${IN_DRAIN:-false}" = "true" ] && args+=(--drain)
           pnpm import:task "${args[@]}"

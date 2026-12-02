@@ -14,8 +14,11 @@ import {
   parseOrThrow,
   ValidationError,
 } from "@/modules/_shared/errors";
+import { ensureAdaptersRegistered } from "@/modules/providers/adapters";
+import { getAdapter } from "@/modules/providers/core/registry";
 import { providerAvailability } from "@/modules/providers/core/settings";
 import type { ProviderKey } from "@/modules/providers/core/types";
+import type { RecordPreview } from "./preview";
 import { ensureProviderSource } from "./sources";
 
 export type ImportJob = typeof importJobs.$inferSelect;
@@ -234,6 +237,48 @@ export async function listProviderJobs(db: DbOrTx, limit = 50): Promise<JobSumma
       rows.filter((r) => r.job_id === j.id).map((r) => [r.status, Number(r.n)]),
     ),
   }));
+}
+
+/**
+ * From a finished preview job: queue an import of its eligible records — all of them, or only
+ * `selected` provider IDs. Used by the Import Center and `pnpm import:task --import-eligible`.
+ */
+export async function importFromPreview(
+  ctx: ServiceContext,
+  env: Env,
+  jobId: string,
+  selected?: ReadonlySet<string>,
+) {
+  const data = await getProviderJob(ctx.db, jobId);
+  if (!data) throw new ValidationError("Unknown job");
+  const previews = data.items.flatMap((i) =>
+    ((i.result as { preview?: RecordPreview[] } | null)?.preview ?? []).map((p) => ({
+      item: i,
+      p,
+    })),
+  );
+  const chosen = previews.filter(
+    ({ p }) => p.eligible && (!selected || selected.has(p.providerProductId)),
+  );
+  if (chosen.length === 0) throw new ValidationError("Select at least one eligible record");
+  const provider = data.job.provider as ProviderKey;
+  ensureAdaptersRegistered(env);
+  const byId = getAdapter(provider)?.capabilities.fetchById ?? false;
+  return enqueueProviderJob(ctx, env, {
+    provider,
+    query: byId
+      ? {
+          mode: "ids",
+          values: [...new Set(chosen.map(({ p }) => p.providerProductId))],
+          fromJobId: data.job.id,
+        }
+      : {
+          mode: "gtin",
+          values: [...new Set(chosen.map(({ item }) => item.externalKey))],
+          fromJobId: data.job.id,
+        },
+    maxItems: Math.min(chosen.length, env.IMPORT_JOB_MAX_ITEMS),
+  });
 }
 
 export async function getProviderJob(db: DbOrTx, jobId: string) {

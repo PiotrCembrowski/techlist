@@ -18,8 +18,11 @@
  *   --preview "<search text>"            Queue a preview (dry run, nothing imported) of that search.
  *   --import-ids "<id>,<id>"             Queue an import of these provider IDs (e.g. to apply new
  *                                        feature mappings to products imported earlier).
- *   --drain                              Then process due jobs (up to 6 minutes) and print the
- *                                        preview or import results.
+ *   --max-items <n>                      Item cap for the preview (≤ IMPORT_JOB_MAX_ITEMS).
+ *   --drain                              Then process due jobs (up to 9 minutes) and print totals
+ *                                        and the first records of the preview or import.
+ *   --import-eligible                    After the preview of this run finished: import all its
+ *                                        eligible records (as "needs review") and process them.
  */
 import "dotenv/config";
 import { parseArgs } from "node:util";
@@ -32,7 +35,11 @@ import { saveMapping } from "@/modules/import-center/service";
 import { unmappedFeatureReport } from "@/modules/import-core/reports";
 import type { RecordPreview } from "@/modules/import-jobs/preview";
 import { workLoop } from "@/modules/import-jobs/runner";
-import { enqueueProviderJob, getProviderJob } from "@/modules/import-jobs/service";
+import {
+  enqueueProviderJob,
+  getProviderJob,
+  importFromPreview,
+} from "@/modules/import-jobs/service";
 import { ensureAdaptersRegistered } from "@/modules/providers/adapters";
 import { isProviderKey } from "@/modules/providers/core/settings";
 
@@ -45,6 +52,8 @@ const { values: args } = parseArgs({
     "map-feature": { type: "string", multiple: true, default: [] },
     preview: { type: "string" },
     "import-ids": { type: "string" },
+    "max-items": { type: "string" },
+    "import-eligible": { type: "boolean", default: false },
     drain: { type: "boolean", default: false },
   },
 });
@@ -138,6 +147,9 @@ async function main() {
   }
 
   let jobId: string | null = null;
+  const maxItems = args["max-items"]
+    ? Math.max(1, Number.parseInt(args["max-items"], 10) || 0)
+    : null;
   const ids = (args["import-ids"] ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -154,58 +166,84 @@ async function main() {
     const job = await enqueueProviderJob(ctx, env, {
       provider,
       query: { mode: "search", text: args.preview.trim(), dryRun: true },
+      maxItems: maxItems ?? undefined,
     });
     jobId = job.id;
     console.log(`Preview queued: job ${job.id} ("${args.preview.trim()}")`);
   }
 
-  if (args.drain) {
+  const drain = async () => {
     const worked = await workLoop(db, {
       env,
       workerId: `import-task-${process.pid}`,
-      deadline: new Date(Date.now() + 6 * 60_000),
+      deadline: new Date(Date.now() + 9 * 60_000),
       drain: true,
     });
     console.log(`Worker processed ${worked} job run(s)`);
-  }
+  };
 
-  if (jobId) {
+  if (args.drain) await drain();
+  if (jobId) await report(jobId);
+
+  if (args["import-eligible"] && jobId) {
     const data = await getProviderJob(db, jobId);
-    console.log(
-      `Job ${jobId}: ${data?.job.status}${data?.job.lastError ? ` — ${data.job.lastError}` : ""}`,
-    );
-    for (const item of data?.items ?? []) {
-      const records =
-        (
-          item.result as {
-            records?: {
-              providerProductId: string;
-              status: string;
-              changes: number;
-              notes: string[];
-            }[];
-          } | null
-        )?.records ?? [];
-      for (const r of records)
-        console.log(
-          `  ${r.status}  ${r.providerProductId}  ${r.changes} change(s)` +
-            (r.notes?.length ? `  notes: ${r.notes.join("; ")}` : ""),
-        );
-      if (item.error) console.log(`  ${item.status}  ${item.externalKey}  ${item.error}`);
-      for (const p of (item.result as { preview?: RecordPreview[] } | null)?.preview ?? []) {
-        console.log(
-          `  ${p.eligible ? "ELIGIBLE " : "not eligible"}  ${p.providerProductId}  ${p.brand ?? "?"} ${p.name ?? "?"}` +
-            `  category: ${p.category.mappedTo ?? `unmapped "${p.category.name}" (${p.category.externalId})`}` +
-            `  specs: ${p.specs.length}` +
-            (p.issues.length ? `  issues: ${p.issues.join("; ")}` : "") +
-            (p.specs.length
-              ? `  values: ${p.specs.map((x) => `${x.key}=${x.value}`).join(", ")}`
-              : "") +
-            (p.rejectedFeatures.length ? `  rejected: ${p.rejectedFeatures.join("; ")}` : ""),
-        );
-      }
+    if (data?.job.status !== "committed") {
+      console.log(`Preview not finished yet (${data?.job.status}); run again to import`);
+    } else {
+      const job = await importFromPreview(ctx, env, jobId);
+      console.log(`Import of all eligible records queued: job ${job.id}`);
+      await drain();
+      await report(job.id);
     }
   }
+}
+
+/** Totals first, then up to 40 records. */
+async function report(jobId: string) {
+  const data = await getProviderJob(getDb(), jobId);
+  if (!data) return;
+  const { job, items } = data;
+  const checkpoint = (job.checkpoint ?? {}) as { totalHits?: number; kept?: number };
+  console.log(
+    `Job ${jobId}: ${job.status}${job.lastError ? ` — ${job.lastError}` : ""}` +
+      (checkpoint.totalHits !== undefined ? ` · search hits ${checkpoint.totalHits}` : "") +
+      ` · items ${items.length}`,
+  );
+  const lines: string[] = [];
+  const tally = new Map<string, number>();
+  const bump = (k: string) => tally.set(k, (tally.get(k) ?? 0) + 1);
+  for (const item of items) {
+    bump(`item ${item.status}`);
+    type Rec = { providerProductId: string; status: string; changes: number; notes: string[] };
+    for (const r of (item.result as { records?: Rec[] } | null)?.records ?? []) {
+      bump(`record ${r.status}`);
+      lines.push(
+        `  ${r.status}  ${r.providerProductId}  ${r.changes} change(s)` +
+          (r.notes?.length ? `  notes: ${r.notes.join("; ")}` : ""),
+      );
+    }
+    if (item.error) lines.push(`  ${item.status}  ${item.externalKey}  ${item.error}`);
+    for (const p of (item.result as { preview?: RecordPreview[] } | null)?.preview ?? []) {
+      bump(p.eligible ? "preview eligible" : "preview not eligible");
+      if (!p.brandFound && p.brand) bump(`  unknown brand: ${p.brand}`);
+      if (!p.category.mappedTo)
+        bump(`  unmapped category: ${p.category.name ?? "?"} (${p.category.externalId ?? "—"})`);
+      lines.push(
+        `  ${p.eligible ? "ELIGIBLE " : "not eligible"}  ${p.providerProductId}  ${p.brand ?? "?"} ${p.name ?? "?"}` +
+          `  category: ${p.category.mappedTo ?? `unmapped "${p.category.name}" (${p.category.externalId})`}` +
+          `  specs: ${p.specs.length}` +
+          (p.issues.length ? `  issues: ${p.issues.join("; ")}` : "") +
+          (p.specs.length
+            ? `  values: ${p.specs.map((x) => `${x.key}=${x.value}`).join(", ")}`
+            : "") +
+          (p.rejectedFeatures.length ? `  rejected: ${p.rejectedFeatures.join("; ")}` : ""),
+      );
+    }
+  }
+  for (const [k, n] of [...tally.entries()].sort((a, b) => b[1] - a[1]))
+    console.log(`  ${n}× ${k}`);
+  for (const l of lines.slice(0, 40)) console.log(l);
+  if (lines.length > 40) console.log(`  … ${lines.length - 40} more`);
 }
 
 try {

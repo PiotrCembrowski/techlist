@@ -158,6 +158,11 @@ export interface ProviderAdapter {
   missingConfig(env: Env): string[];
   healthCheck(ctx: ProviderContext): Promise<ProviderHealth>;
   lookupByGtin?(gtin14: string, ctx: ProviderContext): Promise<ProviderRecord[]>;
-  search?(query: string, ctx: ProviderContext): Promise<ProviderSearchHit[]>;
+  /** `limit`: how many hits the caller wants at most (a job passes its item cap); default ~20. */
+  search?(
+    query: string,
+    ctx: ProviderContext,
+    opts?: { limit?: number },
+  ): Promise<ProviderSearchHit[]>;
   fetchById?(id: string, ctx: ProviderContext): Promise<ProviderRecord | null>;
 }

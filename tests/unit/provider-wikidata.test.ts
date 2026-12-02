@@ -297,6 +297,39 @@ describe("Wikidata adapter", () => {
     expect(r!.images).toHaveLength(1);
   });
 
+  it("pages a large search 50 at a time and fetches hit details in batches of 20", async () => {
+    // Synthetic: 80 hits in total (pages of 50 and 30).
+    const all = Array.from({ length: 80 }, (_, i) => `Q99${String(1000 + i)}`);
+    reply = (u) => {
+      const p = u.searchParams;
+      if (p.get("list") === "search") {
+        const offset = Number(p.get("sroffset"));
+        const size = Number(p.get("srlimit"));
+        return { query: { search: all.slice(offset, offset + size).map((title) => ({ title })) } };
+      }
+      const ids = (p.get("ids") ?? "").split("|");
+      return {
+        entities: Object.fromEntries(ids.map((id) => [id, { id, labels: label(`Fixture ${id}`) }])),
+      };
+    };
+    const hits = await adapter.search!("fixture phones", ctx, { limit: 120 });
+    expect(hits.map((h) => h.providerProductId)).toEqual(all);
+    const searches = calls.filter((u) => u.searchParams.get("list") === "search");
+    expect(
+      searches.map((u) => [u.searchParams.get("sroffset"), u.searchParams.get("srlimit")]),
+    ).toEqual([
+      ["0", "50"],
+      ["50", "50"],
+    ]);
+    const details = calls.filter((u) => u.searchParams.get("action") === "wbgetentities");
+    expect(details.map((u) => u.searchParams.get("ids")!.split("|").length)).toEqual([
+      20, 20, 20, 20,
+    ]);
+    // The default stays small.
+    calls.length = 0;
+    expect(await adapter.search!("fixture phones", ctx)).toHaveLength(20);
+  });
+
   it("searches product models only, and looks GTINs up by statement", async () => {
     const hits = await adapter.search!("  zorvik   pell ", ctx);
     expect(calls[0]!.searchParams.get("srsearch")).toBe("zorvik pell haswbstatement:P176|P1716");

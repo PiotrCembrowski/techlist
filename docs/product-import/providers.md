@@ -48,6 +48,30 @@ Unmapped features (by ID; name mappings also work). Yes/no features arrive as `Y
 specification parser already reads as yes/no; inch values arrive with the unit `"`, which the
 unit registry reads as inches.
 
+### Discovery from the index files (added 2026-12-07, D87)
+
+Product JSON cannot search, so products are found in Icecat's **index files** of the Open Icecat
+repository (source: [Open Catalog Interface (OCI)](https://iceclog.com/open-catalog-interface-oci-open-icecat-xml-and-full-icecat-xml-repositories/),
+read 2026-12-07). Each `<file>` element lists one product: `Product_ID` (or the ID in `path`),
+`Catid`, `Supplier_id`, `Quality` (`ICECAT` = checked by Icecat's editors, `SUPPLIER` = the brand's
+raw feed), `On_Market` and `Product_View` (how often its data sheet was fetched).
+
+| Topic       | What Icecat documents                                                   | What we do                                                                                                                  |
+| ----------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Host / auth | `https://data.icecat.biz/export/freexml/<LANG>/…`; user name + password | HTTP Basic with `ICECAT_USERNAME` + `ICECAT_PASSWORD` (the API token is not accepted there); only `data.icecat.biz` allowed |
+| Files       | `files.index.xml`, `on_market.index.xml`, `daily.index.xml` (and `.gz`) | `on_market.index.xml.gz` by default (`index:<ids>@<file>` picks another); streamed and gunzipped, never stored              |
+| Selection   | —                                                                       | Per chosen category: on the market, quality `ICECAT`, most-viewed first; `--max-items` split across the categories          |
+| Categories  | `refs/CategoriesList.xml.gz` (IDs and names per language)               | `categories:<name>` lists matching IDs by English name                                                                      |
+| Limits      | No download limit documented for index files                            | Our own: 24 index downloads per UTC day (ledger bucket `index_files`); the data sheets then count against the 30,000/day    |
+
+Usage (Actions → **Import admin task**, provider `icecat`): `preview` = `categories:notebook`
+prints IDs; `preview` = `index:151` (+ `max_items`) previews the most-viewed products of
+category 151 through the normal ID preview. Map the brands and categories it reports, then
+`preview` = `repeat:<job id>` previews the same IDs again (cached responses, no extra quota) with
+**import eligible** on. Feature mappings come after the first import (`list_unmapped`,
+`map_features`), as for Wikidata. If data.icecat.biz answers 403/404 although the password is
+right, the account's "Allowed IP addresses" setting may block GitHub's runners.
+
 ## Wikidata / Wikimedia Commons (checked 2026-11-27)
 
 Sources read (Wikimedia wikis, current revisions): API:Etiquette; Wikimedia Foundation API Usage

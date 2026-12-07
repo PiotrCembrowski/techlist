@@ -23,9 +23,13 @@ below; the others are still to be verified (see [providers.md](providers.md)).
 - Remote images are also shown only from hosts on the allow-list
   (`src/lib/security/remote-images.ts`, which also feeds the CSP). It is empty until each
   provider's image host is verified. Wikimedia Commons files keep their own author and licence.
-- Images are not downloaded or re-hosted. If re-hosting is added later, it must allow-list hosts,
-  block private and loopback addresses, cap size, check the MIME type against the actual bytes,
-  and use timeouts.
+- Images are linked, not copied, unless the provider asks to be re-hosted (Open Icecat, D88).
+  Re-hosting downloads only from the provider's declared image hosts (https, no redirects, no
+  credentials in URLs, so no private or loopback addresses), caps the size at 5 MB, checks the
+  real bytes are JPEG, PNG or WebP (never SVG), uses timeouts and the quota ledger, and stores the
+  file through `src/lib/storage`. Re-hosted images also start as **needs review**.
+- The review queue's **Image rights** tab can approve one provider's open checks together (after
+  ticking that its licence was checked; each item is still approved and audited on its own).
 
 ## Credentials and privacy
 
@@ -52,10 +56,13 @@ Open Icecat content is free under the **Open Content License v1.4** (2026-02-11,
 | At most 1 million data sheets a month (Fair Use)                                                                                                                             | Enforced: 30,000 requests per UTC day in the quota ledger                                                                                                                                               |
 | Tell merchant and manufacturer contacts about Open Icecat (OCL §8, Fair Use)                                                                                                 | Your action                                                                                                                                                                                             |
 
-Images: Icecat's JSON manual says to download images and host them yourself and not to link to
-Icecat file links. The import does not re-host images, so **no Icecat images are imported** and
-no Icecat image host is on the allow-list. Adding them needs the re-hosting work described under
-Images above.
+Images (D88): Icecat's JSON manual says to download images and host them yourself and not to
+link to Icecat file links. The import does exactly that for the gallery's public product images
+(not `IsPrivate` ones, which only a brand's authorised resellers may use, and not brand logos).
+They are Open Icecat content under the same OCL, so the credit line shown with them is the OCL
+notice. Before approving them in the review queue: check that the brands are ones you are happy to
+show (trademarks in product photos stay the brands'), and that your storage is the production one
+(`STORAGE_DRIVER=s3` for the website and the worker).
 
 ## Wikidata and Wikimedia Commons
 

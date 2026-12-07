@@ -49,6 +49,11 @@ Actions); environment values win when both exist:
 - Variable `IMPORT_WORKER_ENABLED` = `true`, variable `SITE_URL`.
 - Secrets `DATABASE_URL` and `AUTH_SECRET` (the production values), plus the provider secrets you
   use (`ICECAT_*`), and variables `WIKIDATA_USER_AGENT`, `UPCITEMDB_ENABLED`, `UPCITEMDB_DAILY_BUDGET`.
+- For provider images that are re-hosted (Open Icecat), the same storage as the website:
+  variables `STORAGE_DRIVER` = `s3`, `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` (for R2 and other
+  S3-compatible stores) and secrets `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. The workflows set
+  `IMPORT_REQUIRE_SHARED_STORAGE=true`, so without them products are imported without images
+  (never onto the runner's disk, which is thrown away after the run).
 
 While it is off, each run stops after its first step with a notice. A drain run that finds nothing
 due right now, but a job due again within its time budget (e.g. after a provider asked to retry in

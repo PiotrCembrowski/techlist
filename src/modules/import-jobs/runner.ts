@@ -3,9 +3,17 @@ import { importJobItems, importJobs, sources } from "@/db/schema";
 import type { Env } from "@/config/env";
 import type { DbOrTx } from "@/lib/db";
 import { log } from "@/lib/log";
+import { getStorage, type StorageDriver } from "@/lib/storage";
 import { importNormalizedProduct, type ImportOutcome } from "@/modules/import-core/apply";
 import { loadNormalizeContext, mapCategory } from "@/modules/import-core/mappings";
 import { normalizeRecord } from "@/modules/import-core/normalize";
+import {
+  discardUnused,
+  imageClientFor,
+  rehostBlocked,
+  rehostImages,
+  type StoredImage,
+} from "@/modules/import-core/rehost";
 import { httpClientFor } from "@/modules/providers/core/config";
 import { ProviderHttpError } from "@/modules/providers/core/http";
 import { ProviderQuotaExceededError } from "@/modules/providers/core/quota";
@@ -13,6 +21,7 @@ import { getProviderSettings, providerAvailability } from "@/modules/providers/c
 import type {
   ProviderAdapter,
   ProviderContext,
+  ProviderImage,
   ProviderKey,
   ProviderRecord,
 } from "@/modules/providers/core/types";
@@ -101,6 +110,8 @@ export interface RunOptions {
   deadline: Date;
   batchSize?: number;
   now?: () => Date;
+  /** Where re-hosted provider images go (default: the configured storage driver). */
+  storage?: StorageDriver;
 }
 
 /** Runs a claimed job until it finishes, is cancelled, runs out of quota or time. */
@@ -228,6 +239,31 @@ async function handleJobError(
   return fail(errorText(e));
 }
 
+async function prepareImages(
+  db: DbOrTx,
+  c: { adapter: ProviderAdapter; source: typeof sources.$inferSelect; opts: RunOptions },
+  record: ProviderRecord,
+  images: ProviderImage[],
+): Promise<{
+  stored: Map<string, StoredImage>;
+  notes: string[];
+  note: string | null;
+  storage: StorageDriver | null;
+}> {
+  const none = { stored: new Map<string, StoredImage>(), notes: [], note: null, storage: null };
+  if (!images.some((i) => i.rehost)) return none;
+  const blocked = rehostBlocked(c.opts.env);
+  const http = imageClientFor(c.adapter, c.opts.env, db);
+  if (blocked || !http) return { ...none, note: blocked ?? "images not imported: no image host" };
+  const storage = c.opts.storage ?? getStorage();
+  const r = await rehostImages(
+    db,
+    { http, storage },
+    { sourceId: c.source.id, providerProductId: record.providerProductId, images },
+  );
+  return { ...r, note: null, storage };
+}
+
 async function processItem(
   db: DbOrTx,
   item: ImportJobItem,
@@ -299,17 +335,25 @@ async function processItem(
       rejectedByRecord.push(
         normalized.rejectedFeatures.map((r) => `${r.feature.name}: ${r.reason}`).slice(0, 20),
       );
-      outcomes.push(
-        await importNormalizedProduct(
+      // Files the provider wants re-hosted are downloaded before the import's transaction; the
+      // ones the import did not use (or all, if it failed) are deleted again (D88).
+      const images = await prepareImages(db, c, record, normalized.images);
+      try {
+        const outcome = await importNormalizedProduct(
           { db, actorId: null },
           {
             product: normalized,
             source: { id: c.source.id, provider: record.provider, licence: c.adapter.licence },
             category,
             raw: record,
+            storedImages: images.stored,
           },
-        ),
-      );
+        );
+        outcome.notes.push(...images.notes, ...(images.note ? [images.note] : []));
+        outcomes.push(outcome);
+      } finally {
+        if (images.stored.size) await discardUnused(db, images.storage!, images.stored);
+      }
     }
     // The item's status is the "most attention needed" of its records.
     const rank: ImportJobItem["status"][] = ["needs_review", "applied", "unchanged", "skipped"];
@@ -370,6 +414,7 @@ export async function workLoop(
     pollMs?: number;
     sleep?: (ms: number) => Promise<void>;
     shouldStop?: () => boolean;
+    storage?: StorageDriver;
   },
 ): Promise<number> {
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -399,6 +444,7 @@ export async function workLoop(
       env: opts.env,
       workerId: opts.workerId,
       deadline: opts.deadline,
+      storage: opts.storage,
     });
     log("info", "import job run", { jobId: job.id, provider: job.provider, result });
   }

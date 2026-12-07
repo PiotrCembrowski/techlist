@@ -37,13 +37,14 @@ export const envSchema = z
     /** Auth.js secret for admin sessions (generate with `openssl rand -base64 32`). */
     AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters"),
     /** Uploaded images: "local" (development, STORAGE_LOCAL_DIR) or "s3" (any S3-compatible store). */
-    STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+    // Empty values count as unset: CI passes unset repository variables as "".
+    STORAGE_DRIVER: emptyAsUnset(z.enum(["local", "s3"]).default("local")),
     STORAGE_LOCAL_DIR: z.string().min(1).default("storage/uploads"),
-    S3_BUCKET: z.string().optional(),
-    S3_REGION: z.string().optional(),
-    S3_ENDPOINT: z.url().optional(),
-    S3_ACCESS_KEY_ID: z.string().optional(),
-    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    S3_BUCKET: optionalSecret,
+    S3_REGION: optionalSecret,
+    S3_ENDPOINT: emptyAsUnset(z.url().optional()),
+    S3_ACCESS_KEY_ID: optionalSecret,
+    S3_SECRET_ACCESS_KEY: optionalSecret,
     /**
      * How many reverse proxies in front of the app append to X-Forwarded-For. The client address
      * (used only, hashed, for rate limits) is the entry this many hops from the end. 0 = ignore the
@@ -106,6 +107,12 @@ export const envSchema = z
     PROVIDER_LIVE_TESTS: booleanString,
     /** Offline synthetic provider for tests and trying the Import Center; demo mode only. */
     FIXTURE_PROVIDER: booleanString,
+    /**
+     * Set where the import worker runs on a different machine from the website (e.g. GitHub
+     * Actions): provider images are then re-hosted only into shared storage (STORAGE_DRIVER=s3),
+     * never onto the worker's own disk, where the website could not serve them (D88).
+     */
+    IMPORT_REQUIRE_SHARED_STORAGE: booleanString,
     /** Hard cap on the items of one provider job (each job can lower it). */
     IMPORT_JOB_MAX_ITEMS: emptyAsUnset(z.coerce.number().int().min(1).max(5000).default(500)),
   })

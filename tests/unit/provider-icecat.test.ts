@@ -278,15 +278,17 @@ describe("Open Icecat adapter", () => {
       search: false,
       fetchById: true,
       specs: true,
-      images: false,
+      images: true,
       offers: false,
     });
     expect(adapter.allowedHosts).toEqual([ICECAT_API_HOST]);
     expect(ICECAT_API_HOST).toBe("live-origin.icecat.biz");
+    // Image files are downloaded from their own host only, never through the API client.
+    expect(adapter.imageRehost?.hosts).toEqual(["images.icecat.biz"]);
     expect(adapter.licence).toMatchObject({
       usage: "store",
       attributionRequired: true,
-      imageLicence: "none",
+      imageLicence: "provider",
       unverified: false,
     });
     expect(createIcecatAdapter(parseEnv(BASE), new Date("2027-01-02")).licence.attribution).toMatch(
@@ -307,7 +309,7 @@ describe("Open Icecat adapter", () => {
       lang: "EN",
       shopname: "fixture-user",
       GTIN: gtin13.padStart(14, "0"),
-      content: "generalinfo,featuregroups,catalogobjectcloud",
+      content: "generalinfo,featuregroups,catalogobjectcloud,gallery",
     });
     expect(headers["api-token"]).toBeUndefined();
     expect(headers["content-token"]).toBeUndefined();

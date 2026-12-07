@@ -7,6 +7,7 @@ import {
 } from "@/db/schema";
 import type { DbOrTx } from "@/lib/db";
 import { formatSpecValue } from "@/lib/format";
+import { mediaUrl } from "@/modules/media/public";
 import type { ReviewItem } from "./service";
 
 export interface ReviewDetails {
@@ -248,12 +249,21 @@ export async function getReviewDetails(db: DbOrTx, item: ReviewItem): Promise<Re
     }
     case "image_rights": {
       const product = await productInfo(db, p.productId as string);
-      const url = typeof p.remoteUrl === "string" ? p.remoteUrl : "";
+      // Re-hosted files are previewed from our storage; the provider's link is never opened.
+      const url =
+        typeof p.storageKey === "string"
+          ? mediaUrl(p.storageKey)
+          : typeof p.remoteUrl === "string"
+            ? p.remoteUrl
+            : "";
       return {
         ...base,
         product,
         facts: [
           { label: "Image", value: url, href: url },
+          ...(typeof p.originUrl === "string"
+            ? [{ label: "Downloaded from", value: p.originUrl }]
+            : []),
           { label: "Provider", value: String(p.provider ?? "—") },
           { label: "Author", value: String(p.author ?? "not stated") },
           { label: "Licence", value: String(p.licenseType ?? "not stated") },

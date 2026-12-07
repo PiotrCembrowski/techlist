@@ -82,6 +82,11 @@ export interface ProviderImage {
   sourceUrl?: string | null;
   /** Reuse restrictions the source states (e.g. trademarked, personality rights), for review. */
   restrictions?: string[];
+  /**
+   * The provider asks for its files to be downloaded and served from our own storage instead of
+   * linked (Open Icecat). Such images are imported only when the download succeeded (D88).
+   */
+  rehost?: boolean;
 }
 
 /** One product as a provider describes it. Values are exactly what the provider returned. */
@@ -148,6 +153,15 @@ export interface ProviderAdapter {
   readonly minIntervalMs: number;
   /** Query parameters that identify the account (redacted from logs and cache keys). */
   readonly secretParams?: readonly string[];
+  /**
+   * Where `rehost` images may be downloaded from, and the limits for those downloads. Image
+   * hosts are kept apart from the API hosts so API calls can never reach them, and vice versa.
+   */
+  readonly imageRehost?: {
+    hosts: readonly string[];
+    quotas: readonly QuotaRule[];
+    minIntervalMs: number;
+  };
   /** HTTP requests one call costs (shown before a search is run); default 1 each. */
   readonly requestCost?: { lookupByGtin?: number; search?: number; fetchById?: number };
   /** How long raw responses are cached (seconds); also lets an import reuse a preview's calls. */

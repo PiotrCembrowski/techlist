@@ -1,0 +1,3 @@
+ALTER TABLE "product_images" ADD COLUMN "origin_url" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "product_images_origin_uq" ON "product_images" USING btree ("product_id","origin_url") WHERE "product_images"."origin_url" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "product_images" ADD CONSTRAINT "product_images_origin_https_ck" CHECK ("product_images"."origin_url" IS NULL OR "product_images"."origin_url" ~ '^https://');

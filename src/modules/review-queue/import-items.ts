@@ -11,8 +11,9 @@ import { InvalidStateError, NotFoundError, ValidationError } from "@/modules/_sh
  * sourceId, provider, providerProductId }. `field` is one of the fields below; specification values
  * use `conflicting_value` instead.
  *
- * `image_rights` entity: a product_images row with a remote URL; payload: { productId, remoteUrl,
- * author, licenseType, licenseUrl, provider }.
+ * `image_rights` entity: a product_images row with a remote URL, or a re-hosted file (D88);
+ * payload: { productId, remoteUrl | storageKey + originUrl, author, licenseType, licenseUrl,
+ * provider }.
  */
 export const FIELD_CONFLICT_FIELDS = {
   product: [

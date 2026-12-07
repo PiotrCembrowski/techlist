@@ -56,24 +56,43 @@ export function imageClientFor(
   });
 }
 
-async function readCapped(
+/** Longest time one image body may take to arrive (the request timeout covers the headers). */
+export const IMAGE_BODY_TIMEOUT_MS = 30_000;
+
+/**
+ * Reads at most `max` bytes (null when larger). A body that stalls is cancelled after
+ * `timeoutMs` and reported as a timeout, so a slow server can never hang the worker.
+ */
+export async function readCapped(
   body: ReadableStream<Uint8Array>,
   max: number,
+  timeoutMs = IMAGE_BODY_TIMEOUT_MS,
 ): Promise<Uint8Array | null> {
   const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => {});
-      return null;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    reader.cancel().catch(() => {});
+  }, timeoutMs);
+  try {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (timedOut)
+        throw new ProviderHttpError("image", `body timed out after ${timeoutMs} ms`, null, true);
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
     }
-    chunks.push(value);
+    return new Uint8Array(Buffer.concat(chunks));
+  } finally {
+    clearTimeout(timer);
   }
-  return new Uint8Array(Buffer.concat(chunks));
 }
 
 /**

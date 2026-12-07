@@ -79,9 +79,12 @@ const sheet = {
 };
 
 const requested: URL[] = [];
+/** Files that answer 503 for now (e.g. a host that is briefly down). */
+const unavailable = new Set<string>();
 const fakeFetch = vi.fn(async (input: string | URL | Request) => {
   const url = new URL(String(input));
   requested.push(url);
+  if (unavailable.has(url.pathname.split("/").pop()!)) return new Response("busy", { status: 503 });
   if (url.host === "live-origin.icecat.biz")
     return new Response(JSON.stringify(sheet), { headers: { "content-type": "application/json" } });
   if (url.pathname.endsWith("/front.jpg")) return new Response(JPEG);
@@ -131,6 +134,7 @@ beforeEach(async () => {
   setLogSink(() => {});
   resetRequestSpacing();
   requested.length = 0;
+  unavailable.clear();
   vi.stubGlobal("fetch", fakeFetch);
   await bootstrapCatalog(ctx());
   await createBrand(ctx(), { name: "Zorvik" });
@@ -214,6 +218,27 @@ describe("Open Icecat images", () => {
       sql`SELECT count(*)::int AS n FROM audit_logs WHERE entity_type = 'review_item'`,
     );
     expect(Number(audits[0]!.n)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("adds an image that failed last time on a later sync of the same, unchanged sheet", async () => {
+    const env = parseEnv(baseEnv);
+    await setup(env);
+    const { driver, files } = memoryStorage();
+    unavailable.add("side.png");
+    await runImport(env, driver);
+    expect((await db().select().from(productImages)).map((r) => r.originUrl)).toEqual([
+      `${IMG}/front.jpg`,
+    ]);
+
+    // Same payload (no hash reset): the sheet is "unchanged", but the missing file is added.
+    unavailable.clear();
+    const item = await runImport(env, driver);
+    const record = (item.result as { records: { status: string }[] }).records[0]!;
+    expect(record.status).toBe("updated");
+    const rows = await db().select().from(productImages).orderBy(productImages.displayOrder);
+    expect(rows.map((r) => r.originUrl)).toEqual([`${IMG}/front.jpg`, `${IMG}/side.png`]);
+    expect(rows[1]!.rightsStatus).toBe("needs_review");
+    expect(files.size).toBe(2);
   });
 
   it("refuses to put images on the worker's own disk when shared storage is required", async () => {

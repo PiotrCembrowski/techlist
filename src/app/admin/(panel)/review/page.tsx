@@ -1,13 +1,23 @@
 import Link from "next/link";
-import { AdminTable } from "@/components/admin/fields";
+import {
+  AdminSection,
+  AdminTable,
+  CheckboxField,
+  SelectField,
+  TextField,
+} from "@/components/admin/fields";
+import { ActionForm, FieldError, SubmitButton } from "@/components/admin/form";
 import { requireAdmin } from "@/lib/auth/guard";
 import { formatRelative } from "@/lib/format";
 import {
+  BULK_IMAGE_RIGHTS_LIMIT,
+  countOpenImageRights,
   countOpenReviewItems,
   listReviewItems,
   REVIEW_TYPES,
   type ReviewItemType,
 } from "@/modules/review-queue/service";
+import { approveImageRightsBulkAction } from "./actions";
 
 export const metadata = { title: "Review queue" };
 
@@ -20,9 +30,10 @@ export default async function ReviewQueue({ searchParams }: { searchParams: SP }
   const type = REVIEW_TYPES.find((t) => t.value === sp.type)?.value ?? null;
   const status = STATUSES.find((s) => s === sp.status) ?? "open";
   const page = Math.max(1, Number(sp.page) || 1);
-  const [{ items, hasNext }, open] = await Promise.all([
+  const [{ items, hasNext }, open, imageRights] = await Promise.all([
     listReviewItems(ctx.db, { status, type, page }),
     countOpenReviewItems(ctx.db),
+    type === "image_rights" && status === "open" ? countOpenImageRights(ctx.db) : [],
   ]);
   const href = (o: { type?: ReviewItemType | null; status?: string; page?: number }) => {
     const q = new URLSearchParams();
@@ -80,6 +91,44 @@ export default async function ReviewQueue({ searchParams }: { searchParams: SP }
           </Link>
         ))}
       </nav>
+      {imageRights.length ? (
+        <AdminSection title="Approve one provider's images together">
+          <ActionForm
+            action={approveImageRightsBulkAction}
+            aria-label="Approve images in bulk"
+            confirm="Approve these image-rights checks? The images become visible on published products."
+          >
+            <p className="text-sm text-muted-foreground">
+              For a provider whose images all come under one licence you have read. Each image is
+              approved as on its own page, with your note in the audit log; up to{" "}
+              {BULK_IMAGE_RIGHTS_LIMIT} at a time, oldest first.
+            </p>
+            <SelectField
+              name="provider"
+              label="Provider"
+              required
+              options={imageRights.map((r) => ({
+                value: r.provider,
+                label: `${r.provider} (${r.n} open)`,
+              }))}
+            />
+            <TextField
+              name="note"
+              label="Licence checked"
+              required
+              hint="Recorded on every approved item, e.g. “Open Icecat OCL v1.4 checked”."
+            />
+            <div>
+              <CheckboxField
+                name="confirmed"
+                label="I checked this provider's image licence and its credit line"
+              />
+              <FieldError name="confirmed" id="cb-confirmed-err" />
+            </div>
+            <SubmitButton>Approve images</SubmitButton>
+          </ActionForm>
+        </AdminSection>
+      ) : null}
       <AdminTable
         head={["Type", "Product", "About", status === "open" ? "Waiting" : "Resolved", ""]}
         empty={items.length ? undefined : status === "open" ? "Nothing to review." : "No items."}

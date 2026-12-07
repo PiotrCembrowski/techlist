@@ -448,6 +448,12 @@ export const productImages = pgTable(
     licenseUrl: text(),
     /** Page describing the file at its source (e.g. the Wikimedia Commons file page), for credit. */
     sourceUrl: text(),
+    /**
+     * The provider's file link a re-hosted image was downloaded from (e.g. Open Icecat, whose
+     * files must be served from our own storage). Admin-only, never linked publicly; it keeps
+     * re-imports from downloading the same file again (DECISIONS D88).
+     */
+    originUrl: text(),
     rightsStatus: imageRightsStatus().notNull().default("approved"),
     altText: text().notNull(),
     imageType: imageType().notNull().default("product"),
@@ -476,6 +482,13 @@ export const productImages = pgTable(
     uniqueIndex("product_images_remote_uq")
       .on(t.productId, t.remoteUrl)
       .where(sql`${t.remoteUrl} IS NOT NULL`),
+    uniqueIndex("product_images_origin_uq")
+      .on(t.productId, t.originUrl)
+      .where(sql`${t.originUrl} IS NOT NULL`),
+    check(
+      "product_images_origin_https_ck",
+      sql`${t.originUrl} IS NULL OR ${t.originUrl} ~ '^https://'`,
+    ),
   ],
 );
 

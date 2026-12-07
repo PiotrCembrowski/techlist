@@ -81,6 +81,11 @@ export interface ImportInput {
   category: { id: string; slug: string } | null;
   /** The provider record as received, stored on the source record (size-capped). */
   raw?: ProviderRecord;
+  /**
+   * Files already downloaded into storage for `rehost` images, keyed by the provider's file link
+   * (rehost.ts). A `rehost` image without an entry is not imported (it is never linked).
+   */
+  storedImages?: ReadonlyMap<string, { storageKey: string; mimeType: string }>;
   decision?: ImportDecision;
 }
 
@@ -1001,11 +1006,16 @@ async function addImages(
   ];
   let order = Number(n);
   for (const img of p.images.slice(0, MAX_IMAGES)) {
+    const stored = img.rehost ? input.storedImages?.get(img.url) : undefined;
+    if (img.rehost && !stored) continue;
+    const location = stored
+      ? { storageKey: stored.storageKey, mimeType: stored.mimeType, originUrl: img.url }
+      : { remoteUrl: img.url };
     const [inserted] = await tx
       .insert(productImages)
       .values({
         productId: product.id,
-        remoteUrl: img.url,
+        ...location,
         width: img.width,
         height: img.height,
         author: normalizeText(img.author, 200),
@@ -1028,7 +1038,9 @@ async function addImages(
       createdBy: ctx.actorId,
       payload: {
         productId: product.id,
-        remoteUrl: img.url,
+        ...(stored
+          ? { storageKey: stored.storageKey, originUrl: img.url }
+          : { remoteUrl: img.url }),
         author: img.author,
         licenseType: img.licence,
         licenseUrl: img.licenceUrl,

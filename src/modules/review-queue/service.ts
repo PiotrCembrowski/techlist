@@ -87,6 +87,53 @@ export async function countOpenReviewItems(db: DbOrTx) {
   return new Map(rows.map((r) => [r.type, Number(r.n)]));
 }
 
+/** Open image-rights checks per provider (for the bulk approval form). */
+export async function countOpenImageRights(db: DbOrTx): Promise<{ provider: string; n: number }[]> {
+  const rows = await db.execute<{ provider: string; n: number }>(sql`
+    SELECT payload->>'provider' AS provider, count(*)::int AS n FROM review_items
+    WHERE status = 'open' AND item_type = 'image_rights' AND payload->>'provider' IS NOT NULL
+    GROUP BY 1 ORDER BY 1`);
+  return rows.map((r) => ({ provider: r.provider, n: Number(r.n) }));
+}
+
+/** Most image-rights checks one bulk approval resolves (the rest stay for the next one). */
+export const BULK_IMAGE_RIGHTS_LIMIT = 300;
+
+/**
+ * Approves the open image-rights checks of one provider's imported images, oldest first and at
+ * most BULK_IMAGE_RIGHTS_LIMIT at a time — for a provider whose images all come under one licence
+ * the reviewer has checked (e.g. Open Icecat's OCL). Each item is approved exactly as on its own
+ * page (own transaction, audit entry, the reviewer's note), so nothing is skipped by the shortcut.
+ */
+export async function approveImageRightsInBulk(
+  ctx: ServiceContext,
+  input: { provider: string; note: string },
+): Promise<number> {
+  const provider = input.provider.trim();
+  const note = input.note.trim();
+  if (!provider)
+    throw new ValidationError("Choose a provider", [{ path: "provider", message: "Required" }]);
+  if (!note)
+    throw new ValidationError("Say which licence you checked", [
+      { path: "note", message: "Required" },
+    ]);
+  const rows = await ctx.db.execute<{ id: string }>(sql`
+    SELECT id FROM review_items
+    WHERE status = 'open' AND item_type = 'image_rights' AND payload->>'provider' = ${provider}
+    ORDER BY created_at, id LIMIT ${BULK_IMAGE_RIGHTS_LIMIT}`);
+  let approved = 0;
+  for (const r of rows) {
+    try {
+      await approveReviewItem(ctx, r.id, { note });
+      approved++;
+    } catch (e) {
+      // Resolved meanwhile by someone else, or its image was deleted: leave it as it is.
+      if (!(e instanceof InvalidStateError || e instanceof NotFoundError)) throw e;
+    }
+  }
+  return approved;
+}
+
 export async function getReviewItem(db: DbOrTx, id: string): Promise<ReviewItem | null> {
   const [row] = await db.select().from(reviewItems).where(eq(reviewItems.id, id));
   return row ?? null;

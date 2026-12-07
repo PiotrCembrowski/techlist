@@ -8,6 +8,7 @@ import type {
   ProviderContext,
   ProviderFeature,
   ProviderHealth,
+  ProviderImage,
   ProviderRecord,
 } from "../core/types";
 
@@ -26,8 +27,10 @@ import type {
  *   otherwise `shopname` = the free Open Icecat user name. The public demo account is refused.
  * - The content token is never sent: Icecat appends it to file links, which would put a secret
  *   into stored URLs, and this adapter does not download files.
- * - Images are not imported: Icecat asks partners to download and host files themselves and not
- *   to link to Icecat file links (manual §3), and re-hosting is not built (licensing.md).
+ * - Images: Icecat asks partners to download the files and serve them from their own storage,
+ *   never linking to Icecat file links (manual §3). Gallery images are returned with `rehost`, so
+ *   the runner downloads them from images.icecat.biz into our storage (D88); private images
+ *   (IsPrivate=1) and brand logos are left out.
  * - Full Icecat products (error 9) are refused by Icecat for free accounts and are never
  *   requested another way.
  */
@@ -35,7 +38,11 @@ import type {
 export const ICECAT_API_HOST = "live-origin.icecat.biz";
 const ENDPOINT = `https://${ICECAT_API_HOST}/api`;
 /** Granular call: only the sections the import uses (manual §5). */
-const CONTENT = "generalinfo,featuregroups,catalogobjectcloud";
+const CONTENT = "generalinfo,featuregroups,catalogobjectcloud,gallery";
+/** Host of Icecat's image files (manual §6.3–6.4); only image downloads may reach it. */
+export const ICECAT_IMAGE_HOST = "images.icecat.biz";
+/** Gallery images imported per product (medium 500 px version). */
+export const ICECAT_MAX_IMAGES = 6;
 /** Product used by the connection test: the example product of Icecat's own JSON manual. */
 export const ICECAT_HEALTH_PRODUCT_ID = "56195846";
 /**
@@ -106,6 +113,24 @@ const dataSchema = z.object({
     )
     .optional()
     .catch(undefined),
+  Gallery: z
+    .array(
+      z.object({
+        Pic500x500: z.string().optional(),
+        Pic500x500Height: str.optional(),
+        Pic500x500Width: str.optional(),
+        Pic: z.string().optional(),
+        PicHeight: str.optional(),
+        PicWidth: str.optional(),
+        Size: str.optional(),
+        No: str.optional(),
+        IsMain: z.string().optional(),
+        IsPrivate: str.optional(),
+        Type: z.string().optional(),
+      }),
+    )
+    .optional()
+    .catch(undefined),
   CatalogObjectCloud: z
     .object({ ProductPage: z.object({ URL: z.string().optional() }).optional() })
     .optional()
@@ -157,6 +182,60 @@ function features(data: IcecatData): ProviderFeature[] {
   return out;
 }
 
+const dimension = (v: string | undefined) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+/**
+ * Gallery → images to re-host: public product pictures only (no IsPrivate=1, no brand logos),
+ * in the brand's order with the main image first, as the 500 px version (the original when no
+ * medium version exists). Links are kept as returned; they are downloaded, never shown.
+ */
+export function icecatImages(data: IcecatData, licence: { attribution: string }): ProviderImage[] {
+  const rows = (data.Gallery ?? [])
+    .filter((g) => g.IsPrivate !== "1" && g.Type !== "BrandLogo")
+    .map((g) => {
+      const medium = blank(g.Pic500x500);
+      return {
+        url: medium ?? blank(g.Pic),
+        width: medium ? dimension(g.Pic500x500Width) : dimension(g.PicWidth),
+        height: medium ? dimension(g.Pic500x500Height) : dimension(g.PicHeight),
+        main: g.IsMain === "Y",
+        no: Number(g.No) || Number.MAX_SAFE_INTEGER,
+      };
+    })
+    .filter((g): g is typeof g & { url: string } => !!g.url && /^https:\/\//i.test(g.url))
+    .sort((a, b) => Number(b.main) - Number(a.main) || a.no - b.no);
+  const seen = new Set<string>();
+  return rows
+    .filter((g) => !seen.has(g.url) && seen.add(g.url))
+    .slice(0, ICECAT_MAX_IMAGES)
+    .map((g) => ({
+      url: g.url,
+      width: g.width,
+      height: g.height,
+      // The data sheet's images belong to the brand; Icecat licenses them as Open Icecat
+      // content under the OCL, whose notice is the credit line.
+      author: null,
+      licence: ICECAT_LICENCE_NAME,
+      licenceUrl: ICECAT_LICENCE_URL,
+      attribution: licence.attribution,
+      rehost: true,
+    }));
+}
+
+export const ICECAT_LICENCE_NAME = "Open Content License (Open Icecat) v1.4";
+export const ICECAT_LICENCE_URL = "https://iceclog.com/open-content-license/";
+
+/** The OCL §1 notice for content retrieved in `year`. */
+export function icecatNotice(year: number): string {
+  return (
+    `Database Right data-sheet ${year} Icecat. All rights reserved. Open Icecat content is provided ` +
+    "“as is”, without warranty of any kind, under the Open Content License."
+  );
+}
+
 /** Product JSON `data` → ProviderRecord. Values are kept as Icecat returned them. */
 export function icecatRecord(data: IcecatData, payloadHash: string, now: Date): ProviderRecord {
   const g = data.GeneralInfo;
@@ -184,7 +263,7 @@ export function icecatRecord(data: IcecatData, payloadHash: string, now: Date): 
     releaseDate: icecatDate(g.ReleaseDate),
     description: blank(g.Description?.LongDesc) ?? blank(g.Description?.MiddleDesc),
     features: features(data),
-    images: [],
+    images: icecatImages(data, { attribution: icecatNotice(now.getUTCFullYear()) }),
     // Product JSON carries no quality marker.
     quality: null,
     retrievedAt: now,
@@ -264,18 +343,16 @@ export function createIcecatAdapter(env: Env, now: Date = new Date()): ProviderA
       search: false,
       fetchById: true,
       specs: true,
-      images: false,
+      images: true,
       offers: false,
     },
     licence: {
-      name: "Open Content License (Open Icecat) v1.4",
-      url: "https://iceclog.com/open-content-license/",
+      name: ICECAT_LICENCE_NAME,
+      url: ICECAT_LICENCE_URL,
       usage: "store",
       attributionRequired: true,
-      attribution:
-        `Database Right data-sheet ${year} Icecat. All rights reserved. Open Icecat content is provided ` +
-        "“as is”, without warranty of any kind, under the Open Content License.",
-      imageLicence: "none",
+      attribution: icecatNotice(year),
+      imageLicence: "provider",
       unverified: false,
     },
     quotas: [{ bucket: "datasheets", limit: ICECAT_DAILY_LIMIT, windowSeconds: 86_400 }],
@@ -283,6 +360,12 @@ export function createIcecatAdapter(env: Env, now: Date = new Date()): ProviderA
     // Not documented by Icecat; our own spacing to stay well inside fair use.
     minIntervalMs: 200,
     secretParams: ["shopname"],
+    imageRehost: {
+      hosts: [ICECAT_IMAGE_HOST],
+      // Not documented by Icecat; our own cap (a product has at most ICECAT_MAX_IMAGES).
+      quotas: [{ bucket: "image_files", limit: 60_000, windowSeconds: 86_400 }],
+      minIntervalMs: 100,
+    },
     cacheTtlSeconds,
     missingConfig: (e) => missingProviderConfig("icecat", e),
 

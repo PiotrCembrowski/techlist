@@ -4,6 +4,7 @@ import "@fontsource/barlow/600.css";
 import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
@@ -39,6 +40,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body className="flex min-h-dvh flex-col">
         <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
+        {/* Vercel Web Analytics: cookieless page views, served from this origin (/_vercel/insights),
+            so the CSP needs no new hosts. Only reports when deployed on Vercel with it enabled. */}
+        <Analytics />
       </body>
     </html>
   );

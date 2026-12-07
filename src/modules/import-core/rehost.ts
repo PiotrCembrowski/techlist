@@ -102,7 +102,12 @@ export async function readCapped(
  */
 export async function rehostImages(
   db: DbOrTx,
-  deps: { http: ProviderHttpClient; storage: StorageDriver },
+  deps: {
+    http: ProviderHttpClient;
+    storage: StorageDriver;
+    /** The provider's image-host credentials (adapter.imageRehost.headers). */
+    headers?: Readonly<Record<string, string>>;
+  },
   record: { sourceId: string; providerProductId: string; images: readonly ProviderImage[] },
 ): Promise<RehostResult> {
   const stored = new Map<string, StoredImage>();
@@ -129,7 +134,7 @@ export async function rehostImages(
     let bytes: Uint8Array | null;
     try {
       bytes = await readCapped(
-        await deps.http.openStream(url, { headers: { accept: "image/*" } }),
+        await deps.http.openStream(url, { headers: { ...deps.headers, accept: "image/*" } }),
         MAX_IMAGE_BYTES,
       );
     } catch (e) {

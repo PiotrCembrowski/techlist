@@ -71,10 +71,16 @@ export const envSchema = z
      */
     ICECAT_API_TOKEN: optionalSecret,
     /**
-     * Open Icecat account password. Only product discovery uses it: the index files on
-     * data.icecat.biz accept the user name + password (HTTP Basic), not the API token.
+     * Open Icecat account password: only a fallback for the index files on data.icecat.biz when
+     * no API token is set (the token works there too and is preferred; D89).
      */
     ICECAT_PASSWORD: optionalSecret,
+    /**
+     * Open Icecat content token (MyIcecat → Access Tokens): authorises downloading images. Sent
+     * only as a header to the image host when re-hosting images, never to the JSON API (which
+     * would write it into the file links it returns) and never stored (D89).
+     */
+    ICECAT_CONTENT_TOKEN: optionalSecret,
     /** Language of Icecat content, e.g. `en`. */
     ICECAT_DEFAULT_LANG: z
       .string()

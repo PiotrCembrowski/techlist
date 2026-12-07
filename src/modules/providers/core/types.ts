@@ -161,6 +161,8 @@ export interface ProviderAdapter {
     hosts: readonly string[];
     quotas: readonly QuotaRule[];
     minIntervalMs: number;
+    /** Credentials the image host needs (sent as headers on downloads only; never logged). */
+    headers?: Readonly<Record<string, string>>;
   };
   /** HTTP requests one call costs (shown before a search is run); default 1 each. */
   readonly requestCost?: { lookupByGtin?: number; search?: number; fetchById?: number };

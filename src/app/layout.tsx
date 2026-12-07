@@ -41,8 +41,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="flex min-h-dvh flex-col">
         <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
         {/* Vercel Web Analytics: cookieless page views, served from this origin (/_vercel/insights),
-            so the CSP needs no new hosts. Only reports when deployed on Vercel with it enabled. */}
-        <Analytics />
+            so the CSP needs no new hosts. That path exists only on Vercel deployments. */}
+        {getEnv().VERCEL ? <Analytics /> : null}
       </body>
     </html>
   );

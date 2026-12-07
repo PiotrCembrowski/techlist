@@ -23,6 +23,8 @@ const optionalSecret = z
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    /** Set to "1" by Vercel on its builds and deployments; turns on Vercel Web Analytics. */
+    VERCEL: booleanString,
     DATABASE_URL: z
       .string()
       .min(1, "DATABASE_URL is required")

@@ -68,7 +68,10 @@ through the same audited services as the admin: `--provider <key>` with
 `--brand "<name>[=<alias>|<alias>]"` (create if missing, and add aliases — the other spellings a
 provider uses, e.g. Wikidata's "Samsung Electronics" or the product line "Samsung Galaxy"), `--map-category "<name>=<our slug>"` (maps the provider category that the latest
 preview shows as unmapped under that name — the ID is read from the preview), `--preview "<text>"`
-(queue a dry-run search), `--list-unmapped` (features of imported products with no mapping yet),
+(queue a dry-run search; `job:<id>` reuses a preview, `repeat:<id>` previews its IDs again; for
+Open Icecat, which has no search, `categories:<name>` lists Icecat category IDs and
+`index:<id>,…` previews the most-viewed products of those categories from Icecat's index file —
+providers.md), `--list-unmapped` (features of imported products with no mapping yet),
 `--map-feature "<name>=<spec key>"` (map one of those by name), `--import-ids "<id>,…"` (import or
 re-import provider IDs — a re-import applies mappings added since), `--max-items <n>` (bigger
 searches; Wikidata pages its search 50 hits at a time), `--drain` (process due jobs now and print

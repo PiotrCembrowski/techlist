@@ -252,6 +252,52 @@ export class ProviderHttpClient {
     throw lastError ?? new ProviderHttpError(this.o.provider, "request failed", null, true);
   }
 
+  /**
+   * Opens a large download (e.g. an index file) as a byte stream instead of a capped string.
+   * Same host allow-list, quota reservation and spacing as `request`; no cache and no retry
+   * (a failed download is simply run again). The timeout covers the response headers only.
+   * Non-2xx statuses throw; the body of a 404 is not read.
+   */
+  async openStream(
+    url: string,
+    req: Pick<HttpRequest, "headers"> = {},
+  ): Promise<ReadableStream<Uint8Array>> {
+    this.assertAllowed(url);
+    const safeUrl = redactUrl(url, this.o.secretParams);
+    if (this.o.db)
+      await reserveQuota(this.o.db, this.o.provider, this.o.quotas, { now: this.o.now() });
+    await this.waitForSlot();
+    let res: Response;
+    try {
+      res = await this.fetchWithTimeout(url, "GET", req);
+    } catch (e) {
+      const timedOut = e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError");
+      throw new ProviderHttpError(
+        this.o.provider,
+        timedOut ? `timed out after ${this.o.timeoutMs} ms` : "network error",
+        null,
+        true,
+      );
+    }
+    log(res.ok ? "info" : "warn", "provider download", {
+      provider: this.o.provider,
+      url: safeUrl,
+      status: res.status,
+    });
+    if (!res.ok || !res.body) {
+      await res.body?.cancel().catch(() => {});
+      throw new ProviderHttpError(
+        this.o.provider,
+        res.status >= 300 && res.status < 400
+          ? `unexpected redirect (${res.status})`
+          : `download refused (HTTP ${res.status})`,
+        res.status,
+        RETRYABLE_STATUS.has(res.status),
+      );
+    }
+    return res.body;
+  }
+
   private assertAllowed(url: string) {
     let u: URL;
     try {

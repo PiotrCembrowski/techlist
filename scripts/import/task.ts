@@ -17,7 +17,13 @@
  *                                        from the imported records, never typed) to our
  *                                        specification <key> in that feature's category. Repeatable.
  *   --preview "<search text>"            Queue a preview (dry run, nothing imported) of that search;
- *                                        "job:<uuid>" uses an existing preview job instead.
+ *                                        "job:<uuid>" uses an existing preview job instead;
+ *                                        "repeat:<uuid>" previews that job's provider IDs again
+ *                                        (e.g. after new mappings). Open Icecat (no search):
+ *                                        "categories:<name>" lists Icecat category IDs by name;
+ *                                        "index:<id>,<id>[@file]" previews the most-viewed
+ *                                        products of those Icecat categories from the index file
+ *                                        (--max-items in total, split across the categories).
  *   --import-ids "<id>,<id>"             Queue an import of these provider IDs (e.g. to apply new
  *                                        feature mappings to products imported earlier).
  *   --max-items <n>                      Item cap for the preview (≤ IMPORT_JOB_MAX_ITEMS).
@@ -29,7 +35,7 @@
 import "dotenv/config";
 import { parseArgs } from "node:util";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { getEnv } from "@/config/env";
+import { getEnv, type Env } from "@/config/env";
 import { brands, categories, importJobItems, importJobs } from "@/db/schema";
 import { closeDb, getDb } from "@/lib/db";
 import { createBrand, findBrandByNameOrAlias, updateBrand } from "@/modules/brands/service";
@@ -44,6 +50,14 @@ import {
   importFromPreview,
 } from "@/modules/import-jobs/service";
 import { ensureAdaptersRegistered } from "@/modules/providers/adapters";
+import {
+  discoverIcecatIds,
+  ICECAT_DATA_HOST,
+  ICECAT_INDEX_DAILY_LIMIT,
+  searchIcecatCategories,
+} from "@/modules/providers/adapters/icecat-index";
+import { httpClientFor } from "@/modules/providers/core/config";
+import { getAdapter } from "@/modules/providers/core/registry";
 import { isProviderKey } from "@/modules/providers/core/settings";
 
 const { values: args } = parseArgs({
@@ -60,6 +74,15 @@ const { values: args } = parseArgs({
     drain: { type: "boolean", default: false },
   },
 });
+
+/** Client for the Icecat index files: their own host and a small daily download limit. */
+function icecatHttp(env: Env) {
+  return httpClientFor(getAdapter("icecat")!, env, getDb(), {
+    allowedHosts: [ICECAT_DATA_HOST],
+    quotas: [{ bucket: "index_files", limit: ICECAT_INDEX_DAILY_LIMIT, windowSeconds: 86_400 }],
+    timeoutMs: 60_000,
+  });
+}
 
 async function main() {
   const env = getEnv();
@@ -215,18 +238,65 @@ async function main() {
     jobId = job.id;
     console.log(`Import queued: job ${job.id} (${ids.join(", ")})`);
   }
-  const existing = /^job:([0-9a-f-]{36})$/i.exec(args.preview?.trim() ?? "");
+  const previewText = args.preview?.trim() ?? "";
+  const existing = /^job:([0-9a-f-]{36})$/i.exec(previewText);
+  const repeat = /^repeat:([0-9a-f-]{36})$/i.exec(previewText);
+  const icecatIndex = /^index:([\d,\s]+)(?:@(\S+))?$/i.exec(previewText);
+  const icecatCategories = /^categories:(.+)$/i.exec(previewText);
   if (existing && !jobId) {
     jobId = existing[1]!;
     console.log(`Using existing preview job ${jobId}`);
-  } else if (args.preview?.trim() && !jobId) {
+  } else if (repeat && !jobId) {
+    // A fresh preview of the same provider IDs, e.g. after new brand or category mappings.
+    const old = await getProviderJob(db, repeat[1]!);
+    if (!old || old.job.provider !== provider) throw new Error(`No ${provider} job ${repeat[1]}`);
+    const values = old.items.map((i) => i.externalKey);
     const job = await enqueueProviderJob(ctx, env, {
       provider,
-      query: { mode: "search", text: args.preview.trim(), dryRun: true },
+      query: { mode: "ids", values, dryRun: true },
+      maxItems: values.length,
+    });
+    jobId = job.id;
+    console.log(`Preview queued: job ${job.id} (${values.length} IDs of job ${repeat[1]})`);
+  } else if ((icecatIndex || icecatCategories) && provider !== "icecat") {
+    throw new Error(`"index:" and "categories:" previews are for --provider icecat only`);
+  } else if (icecatCategories) {
+    const hits = await searchIcecatCategories(icecatHttp(env), env, icecatCategories[1]!);
+    console.log(`Icecat categories matching "${icecatCategories[1]!.trim()}": ${hits.length}`);
+    for (const h of hits) console.log(`  ${h.id}  ${h.name}`);
+  } else if (icecatIndex && !jobId) {
+    const categoryIds = [...new Set(icecatIndex[1]!.split(/[,\s]+/).filter(Boolean))];
+    // --max-items is the total across the categories (never above the job cap): each category
+    // gets an equal share rounded up, and the combined list is cut to the total.
+    const total = Math.min(maxItems ?? env.IMPORT_JOB_MAX_ITEMS, env.IMPORT_JOB_MAX_ITEMS);
+    const found = await discoverIcecatIds(icecatHttp(env), env, {
+      categoryIds,
+      perCategory: Math.ceil(total / categoryIds.length),
+      file: icecatIndex[2],
+    });
+    console.log(
+      `Icecat index ${found.file}: ${found.scanned} products scanned; ` +
+        categoryIds.map((c) => `category ${c}: ${found.candidates[c]} candidates`).join(", "),
+    );
+    const ids = found.ids.slice(0, total);
+    if (ids.length === 0) console.log("No products found; nothing queued");
+    else {
+      const job = await enqueueProviderJob(ctx, env, {
+        provider,
+        query: { mode: "ids", values: ids, dryRun: true },
+        maxItems: ids.length,
+      });
+      jobId = job.id;
+      console.log(`Preview queued: job ${job.id} (${ids.length} most-viewed products)`);
+    }
+  } else if (previewText && !jobId) {
+    const job = await enqueueProviderJob(ctx, env, {
+      provider,
+      query: { mode: "search", text: previewText, dryRun: true },
       maxItems: maxItems ?? undefined,
     });
     jobId = job.id;
-    console.log(`Preview queued: job ${job.id} ("${args.preview.trim()}")`);
+    console.log(`Preview queued: job ${job.id} ("${previewText}")`);
   }
 
   const drain = async () => {

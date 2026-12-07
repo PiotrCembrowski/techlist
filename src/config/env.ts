@@ -67,6 +67,11 @@ export const envSchema = z
      * Icecat appends it to file links, and the import does not download files.
      */
     ICECAT_API_TOKEN: optionalSecret,
+    /**
+     * Open Icecat account password. Only product discovery uses it: the index files on
+     * data.icecat.biz accept the user name + password (HTTP Basic), not the API token.
+     */
+    ICECAT_PASSWORD: optionalSecret,
     /** Language of Icecat content, e.g. `en`. */
     ICECAT_DEFAULT_LANG: z
       .string()

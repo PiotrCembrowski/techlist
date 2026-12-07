@@ -266,25 +266,28 @@ async function main() {
     for (const h of hits) console.log(`  ${h.id}  ${h.name}`);
   } else if (icecatIndex && !jobId) {
     const categoryIds = [...new Set(icecatIndex[1]!.split(/[,\s]+/).filter(Boolean))];
-    const total = maxItems ?? env.IMPORT_JOB_MAX_ITEMS;
+    // --max-items is the total across the categories (never above the job cap): each category
+    // gets an equal share rounded up, and the combined list is cut to the total.
+    const total = Math.min(maxItems ?? env.IMPORT_JOB_MAX_ITEMS, env.IMPORT_JOB_MAX_ITEMS);
     const found = await discoverIcecatIds(icecatHttp(env), env, {
       categoryIds,
-      perCategory: Math.max(1, Math.floor(total / categoryIds.length)),
+      perCategory: Math.ceil(total / categoryIds.length),
       file: icecatIndex[2],
     });
     console.log(
       `Icecat index ${found.file}: ${found.scanned} products scanned; ` +
         categoryIds.map((c) => `category ${c}: ${found.candidates[c]} candidates`).join(", "),
     );
-    if (found.ids.length === 0) console.log("No products found; nothing queued");
+    const ids = found.ids.slice(0, total);
+    if (ids.length === 0) console.log("No products found; nothing queued");
     else {
       const job = await enqueueProviderJob(ctx, env, {
         provider,
-        query: { mode: "ids", values: found.ids, dryRun: true },
-        maxItems: found.ids.length,
+        query: { mode: "ids", values: ids, dryRun: true },
+        maxItems: ids.length,
       });
       jobId = job.id;
-      console.log(`Preview queued: job ${job.id} (${found.ids.length} most-viewed products)`);
+      console.log(`Preview queued: job ${job.id} (${ids.length} most-viewed products)`);
     }
   } else if (previewText && !jobId) {
     const job = await enqueueProviderJob(ctx, env, {

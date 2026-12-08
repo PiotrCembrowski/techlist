@@ -29,7 +29,7 @@ export function MobileNav({
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(43,43,45,0.5)] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-[min(360px,100vw)] flex-col overflow-y-auto border-l bg-background data-[state=open]:animate-in data-[state=open]:slide-in-from-right">
           <div className="flex h-16 items-center justify-between border-b px-4">
             <Dialog.Title className="font-heading text-lg font-semibold tracking-[0.04em] uppercase">

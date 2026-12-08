@@ -199,7 +199,7 @@ export function SearchBox({
         role="listbox"
         aria-label="Search suggestions"
         hidden={!expanded}
-        className="absolute top-full right-0 left-0 z-40 mt-1 max-h-[70vh] overflow-y-auto border bg-popover shadow-[0_12px_32px_rgba(43,43,45,0.22)]"
+        className="absolute top-full right-0 left-0 z-40 mt-1 max-h-[70vh] overflow-y-auto border bg-popover shadow-lg"
       >
         {expanded && options.length === 0 ? (
           <p className="px-3 py-3 text-sm text-muted-foreground">

@@ -24,7 +24,7 @@ export function CategoriesMenu({ categories }: { categories: NavCategory[] }) {
         <Popover.Content
           align="start"
           sideOffset={14}
-          className="blueprint z-50 w-[min(760px,calc(100vw-32px))] bg-popover p-0 shadow-[0_12px_32px_rgba(43,43,45,0.22)] data-[state=open]:animate-in data-[state=open]:fade-in-0"
+          className="blueprint z-50 w-[min(760px,calc(100vw-32px))] bg-popover p-0 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0"
         >
           <i aria-hidden="true" className="corner tl" />
           <i aria-hidden="true" className="corner tr" />

@@ -26,12 +26,8 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f2f3" },
-    { media: "(prefers-color-scheme: dark)", color: "#1d1f20" },
-  ],
-};
+// The site starts light whatever the OS setting (D90), so the browser chrome matches the paper ground.
+export const viewport: Viewport = { themeColor: "#f2f2f3" };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Set by src/proxy.ts; the theme script runs before hydration and needs it under the CSP.

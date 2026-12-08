@@ -12,7 +12,9 @@ import { ProviderHttpError, type ProviderHttpClient } from "../core/http";
  * Icecat categories, and returns their IDs; the normal ID preview/import (Product JSON) does the
  * rest, so every product still goes through matching, review and the quota ledger.
  *
- * - data.icecat.biz accepts the Open Icecat user name + password (HTTP Basic), not the API token.
+ * - data.icecat.biz takes the API token as the `Api-Token` header (Icecat "Manual for Channel and
+ *   Brand Partners: Access Tokens", v2.0, updated 2026-10-27, read 2026-12-07); it also skips the
+ *   account's IP whitelist. The user name + password (HTTP Basic) is only a fallback (D89).
  * - Files are multi-gigabyte: they are streamed (gzip detected from the bytes), never buffered.
  * - Nothing from the index is stored; it only chooses which IDs to request.
  */
@@ -22,7 +24,8 @@ export const ICECAT_DATA_HOST = "data.icecat.biz";
 export const ICECAT_INDEX_DAILY_LIMIT = 24;
 /** Index of the products that have at least one distributor (smaller than files.index). */
 export const DEFAULT_INDEX_FILE = "on_market.index.xml.gz";
-const INDEX_FILE_RE = /^[a-z_]+\.index\.xml(\.gz)?$/;
+/** e.g. on_market.index.xml.gz, files.index.xml, 2833.vertical.files.index.xml.gz */
+const INDEX_FILE_RE = /^(?:\d{1,9}\.vertical\.)?[a-z_]+\.index\.xml(\.gz)?$/;
 /** Longest start tag kept while waiting for more data; real tags are a few hundred bytes. */
 const MAX_TAG_BYTES = 1 << 20;
 
@@ -285,27 +288,31 @@ export async function* textChunks(body: ReadableStream<Uint8Array>): AsyncGenera
   }
 }
 
-function basicAuth(env: Env): string {
-  if (!env.ICECAT_USERNAME || !env.ICECAT_PASSWORD)
-    throw new ProviderHttpError(
-      "icecat",
-      "configuration: product discovery needs ICECAT_USERNAME and ICECAT_PASSWORD (the index files do not accept the API token)",
-      null,
-      false,
-    );
-  return `Basic ${Buffer.from(`${env.ICECAT_USERNAME}:${env.ICECAT_PASSWORD}`).toString("base64")}`;
+/** The API token header when configured, else HTTP Basic with the user name + password. */
+export function icecatDataAuth(env: Env): Record<string, string> {
+  if (env.ICECAT_API_TOKEN) return { "api-token": env.ICECAT_API_TOKEN };
+  if (env.ICECAT_USERNAME && env.ICECAT_PASSWORD)
+    return {
+      authorization: `Basic ${Buffer.from(`${env.ICECAT_USERNAME}:${env.ICECAT_PASSWORD}`).toString("base64")}`,
+    };
+  throw new ProviderHttpError(
+    "icecat",
+    "configuration: product discovery needs ICECAT_API_TOKEN (or ICECAT_USERNAME with ICECAT_PASSWORD)",
+    null,
+    false,
+  );
 }
 
 async function download(http: ProviderHttpClient, env: Env, path: string) {
   try {
     return await http.openStream(`https://${ICECAT_DATA_HOST}${path}`, {
-      headers: { authorization: basicAuth(env), accept: "*/*" },
+      headers: { ...icecatDataAuth(env), accept: "*/*" },
     });
   } catch (e) {
     if (e instanceof ProviderHttpError && e.status === 401)
       throw new ProviderHttpError(
         "icecat",
-        "data.icecat.biz refused the login (HTTP 401): check ICECAT_USERNAME / ICECAT_PASSWORD",
+        `data.icecat.biz refused the login (HTTP 401): check ${env.ICECAT_API_TOKEN ? "ICECAT_API_TOKEN (the API token, not the content token)" : "ICECAT_USERNAME / ICECAT_PASSWORD"}`,
         401,
         false,
       );

@@ -24,7 +24,7 @@ export function CompareTray() {
       <div aria-hidden="true" className="h-36 sm:h-24" />
       <aside
         aria-label="Comparison tray"
-        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background shadow-[0_-3px_10px_rgba(43,43,45,0.16)] data-[shown]:animate-in data-[shown]:slide-in-from-bottom"
+        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background shadow-tray data-[shown]:animate-in data-[shown]:slide-in-from-bottom"
         data-shown=""
       >
         <div className="mx-auto flex max-w-[1280px] flex-col gap-3 px-4 py-3 sm:px-6 lg:px-10">

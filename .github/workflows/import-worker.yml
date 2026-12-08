@@ -30,6 +30,7 @@ jobs:
       ICECAT_USERNAME: ${{ secrets.ICECAT_USERNAME }}
       ICECAT_API_TOKEN: ${{ secrets.ICECAT_API_TOKEN }}
       ICECAT_PASSWORD: ${{ secrets.ICECAT_PASSWORD }}
+      ICECAT_CONTENT_TOKEN: ${{ secrets.ICECAT_CONTENT_TOKEN }}
       # Re-hosted provider images (Open Icecat) must land where the website reads them (D88).
       IMPORT_REQUIRE_SHARED_STORAGE: "true"
       STORAGE_DRIVER: ${{ vars.STORAGE_DRIVER }}

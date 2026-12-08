@@ -79,9 +79,15 @@ const sheet = {
 };
 
 const requested: URL[] = [];
-const fakeFetch = vi.fn(async (input: string | URL | Request) => {
+/** Files that answer 503 for now (e.g. a host that is briefly down). */
+const unavailable = new Set<string>();
+/** Request headers by host, to check which credentials went where. */
+const headersSent: { host: string; headers: Record<string, string> }[] = [];
+const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
   const url = new URL(String(input));
   requested.push(url);
+  headersSent.push({ host: url.host, headers: (init?.headers ?? {}) as Record<string, string> });
+  if (unavailable.has(url.pathname.split("/").pop()!)) return new Response("busy", { status: 503 });
   if (url.host === "live-origin.icecat.biz")
     return new Response(JSON.stringify(sheet), { headers: { "content-type": "application/json" } });
   if (url.pathname.endsWith("/front.jpg")) return new Response(JPEG);
@@ -131,6 +137,8 @@ beforeEach(async () => {
   setLogSink(() => {});
   resetRequestSpacing();
   requested.length = 0;
+  headersSent.length = 0;
+  unavailable.clear();
   vi.stubGlobal("fetch", fakeFetch);
   await bootstrapCatalog(ctx());
   await createBrand(ctx(), { name: "Zorvik" });
@@ -214,6 +222,56 @@ describe("Open Icecat images", () => {
       sql`SELECT count(*)::int AS n FROM audit_logs WHERE entity_type = 'review_item'`,
     );
     expect(Number(audits[0]!.n)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("adds an image that failed last time on a later sync of the same, unchanged sheet", async () => {
+    const env = parseEnv(baseEnv);
+    await setup(env);
+    const { driver, files } = memoryStorage();
+    unavailable.add("side.png");
+    await runImport(env, driver);
+    expect((await db().select().from(productImages)).map((r) => r.originUrl)).toEqual([
+      `${IMG}/front.jpg`,
+    ]);
+
+    // Same payload (no hash reset): the sheet is "unchanged", but the missing file is added.
+    unavailable.clear();
+    const item = await runImport(env, driver);
+    const record = (item.result as { records: { status: string }[] }).records[0]!;
+    expect(record.status).toBe("updated");
+    const rows = await db().select().from(productImages).orderBy(productImages.displayOrder);
+    expect(rows.map((r) => r.originUrl)).toEqual([`${IMG}/front.jpg`, `${IMG}/side.png`]);
+    expect(rows[1]!.rightsStatus).toBe("needs_review");
+    expect(files.size).toBe(2);
+  });
+
+  it("sends the content token to the image host only, as a header", async () => {
+    const apiToken = "0b1e2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const contentToken = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d";
+    const env = parseEnv({
+      ...baseEnv,
+      ICECAT_API_TOKEN: apiToken,
+      ICECAT_CONTENT_TOKEN: contentToken,
+    });
+    await setup(env);
+    const { driver } = memoryStorage();
+    await runImport(env, driver);
+    const api = headersSent.filter((h) => h.host === "live-origin.icecat.biz");
+    const images = headersSent.filter((h) => h.host === "images.icecat.biz");
+    expect(api.length).toBeGreaterThan(0);
+    expect(images.length).toBeGreaterThan(0);
+    for (const h of api) {
+      expect(h.headers["api-token"]).toBe(apiToken);
+      expect(h.headers["content-token"]).toBeUndefined();
+    }
+    for (const h of images) {
+      expect(h.headers["api-token"]).toBe(apiToken);
+      expect(h.headers["content-token"]).toBe(contentToken);
+    }
+    // Neither token ends up in a stored link.
+    const rows = await db().select().from(productImages);
+    expect(JSON.stringify(rows)).not.toContain(contentToken);
+    expect(JSON.stringify(rows)).not.toContain(apiToken);
   });
 
   it("refuses to put images on the worker's own disk when shared storage is required", async () => {

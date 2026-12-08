@@ -4,6 +4,7 @@ import "@fontsource/barlow/600.css";
 import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
@@ -25,12 +26,8 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f2f3" },
-    { media: "(prefers-color-scheme: dark)", color: "#1d1f20" },
-  ],
-};
+// The site starts light whatever the OS setting (D90), so the browser chrome matches the paper ground.
+export const viewport: Viewport = { themeColor: "#f2f2f3" };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Set by src/proxy.ts; the theme script runs before hydration and needs it under the CSP.
@@ -39,6 +36,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body className="flex min-h-dvh flex-col">
         <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
+        {/* Vercel Web Analytics: cookieless page views, served from this origin (/_vercel/insights),
+            so the CSP needs no new hosts. That path exists only on Vercel deployments. */}
+        {getEnv().VERCEL ? <Analytics /> : null}
       </body>
     </html>
   );

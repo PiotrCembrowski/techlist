@@ -281,7 +281,27 @@ describe("discovery over HTTP", () => {
     });
   }
 
-  it("downloads the gzip index with Basic auth and picks the IDs", async () => {
+  it("prefers the API token header, and allows per-vertical index files", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), headers: init?.headers as Record<string, string> });
+      return new Response(gzipSync(Buffer.from(INDEX)), { status: 200 });
+    }) as unknown as typeof fetch;
+    const token = "0b1e2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const r = await discoverIcecatIds(client(fetchFn), env({ ICECAT_API_TOKEN: token }), {
+      categoryIds: ["151"],
+      perCategory: 1,
+      file: "2833.vertical.files.index.xml.gz",
+    });
+    expect(r.ids).toEqual(["1002"]);
+    expect(calls[0]!.url).toBe(
+      "https://data.icecat.biz/export/freexml/EN/2833.vertical.files.index.xml.gz",
+    );
+    expect(calls[0]!.headers["api-token"]).toBe(token);
+    expect(calls[0]!.headers.authorization).toBeUndefined();
+  });
+
+  it("falls back to Basic auth without a token, and picks the IDs", async () => {
     const calls: { url: string; headers: Record<string, string> }[] = [];
     const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), headers: init?.headers as Record<string, string> });

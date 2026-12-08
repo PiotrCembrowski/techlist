@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Class-strategy dark mode (next-themes sets .dark on <html>). */
+/* Class-strategy dark mode: next-themes sets .dark on <html> only when a visitor picks it with the
+   theme toggle. The site always starts light and does not follow the OS setting (D90). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
@@ -9,6 +10,13 @@
  * Cool grey ground, one steel accent, square hairline frames with registration marks.
  * Values come from the Round 1 board; accent text steps to #416180 (accent-700) in light mode
  * because the 500 base misses 4.5:1 on the grey ground. Dark mode uses the 400 step.
+ *
+ * Role → token (light): page --background #f2f2f3 · surface --muted #e9e9ea · text --foreground ·
+ * muted text --muted-foreground · divider --border · accent (text, links, primary button)
+ * --primary #416180 · accent hover --primary-hover #2c455d · accent strong --primary-active
+ * #1d2d3d · hover/selected tint --accent #d6ebff · focus --ring · status --success / --warning /
+ * --stale / --destructive · elevation --elevation-* (Tailwind shadow-sm/md/lg/tray) · scrim
+ * --overlay. "--accent" is the shadcn hover tint, not the steel accent colour.
  */
 :root {
   --background: #f2f2f3;
@@ -25,12 +33,12 @@
   --primary-foreground: #f2f2f3;
   --secondary: #e9e9ea;
   --secondary-foreground: #1d1f20;
-  --accent: rgba(29, 31, 32, 0.07);
+  --accent: #d6ebff;
   --accent-foreground: #1d1f20;
   --border: rgba(29, 31, 32, 0.16);
   --border-strong: #1d1f20;
   --input: rgba(29, 31, 32, 0.24);
-  --ring: #5980a6;
+  --ring: #416180;
   --destructive: #8f3f37;
   --destructive-foreground: #f2f2f3;
   --success: #3f6f52;
@@ -40,6 +48,12 @@
   --placeholder-line: rgba(29, 31, 32, 0.08);
   --mark: rgba(29, 31, 32, 0.55);
   --grid-line: rgba(29, 31, 32, 0.05);
+  --overlay: rgba(43, 43, 45, 0.5);
+  --elevation-sm: 0 1px 2px rgba(43, 43, 45, 0.14);
+  --elevation-md: 0 3px 10px rgba(43, 43, 45, 0.16);
+  --elevation-lg: 0 12px 32px rgba(43, 43, 45, 0.22);
+  /* The compare tray sits on the bottom edge, so its medium shadow is cast upwards. */
+  --elevation-tray: 0 -3px 10px rgba(43, 43, 45, 0.16);
   --radius: 0px;
 }
 
@@ -103,6 +117,12 @@
   --color-verified: var(--verified);
   --color-stale: var(--stale);
   --color-grid-line: var(--grid-line);
+  --color-overlay: var(--overlay);
+
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-tray: var(--elevation-tray);
 
   --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
   --font-heading: "Barlow Condensed", "Barlow", ui-sans-serif, system-ui, sans-serif;

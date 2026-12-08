@@ -56,27 +56,29 @@ read 2026-12-07). Each `<file>` element lists one product: `Product_ID` (or the 
 `Catid`, `Supplier_id`, `Quality` (`ICECAT` = checked by Icecat's editors, `SUPPLIER` = the brand's
 raw feed), `On_Market` and `Product_View` (how often its data sheet was fetched).
 
-| Topic       | What Icecat documents                                                   | What we do                                                                                                                  |
-| ----------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Host / auth | `https://data.icecat.biz/export/freexml/<LANG>/…`; user name + password | HTTP Basic with `ICECAT_USERNAME` + `ICECAT_PASSWORD` (the API token is not accepted there); only `data.icecat.biz` allowed |
-| Files       | `files.index.xml`, `on_market.index.xml`, `daily.index.xml` (and `.gz`) | `on_market.index.xml.gz` by default (`index:<ids>@<file>` picks another); streamed and gunzipped, never stored              |
-| Selection   | —                                                                       | Per chosen category: on the market, quality `ICECAT`, most-viewed first; `--max-items` split across the categories          |
-| Categories  | `refs/CategoriesList.xml.gz` (IDs and names per language)               | `categories:<name>` lists matching IDs by English name                                                                      |
-| Limits      | No download limit documented for index files                            | Our own: 24 index downloads per UTC day (ledger bucket `index_files`); the data sheets then count against the 30,000/day    |
+| Topic       | What Icecat documents                                                                                                                  | What we do                                                                                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host / auth | `https://data.icecat.biz/export/freexml/<LANG>/…`; `Api-Token` header (Access Tokens manual v2.0, 2026-10-27), or user name + password | The `Api-Token` header with `ICECAT_API_TOKEN` (also skips the IP whitelist); HTTP Basic with `ICECAT_USERNAME` + `ICECAT_PASSWORD` only without a token (D89); only `data.icecat.biz` allowed |
+| Files       | `files.index.xml`, `on_market.index.xml`, `daily.index.xml` (and `.gz`)                                                                | `on_market.index.xml.gz` by default (`index:<ids>@<file>` picks another); streamed and gunzipped, never stored                                                                                 |
+| Selection   | —                                                                                                                                      | Per chosen category: on the market, quality `ICECAT`, most-viewed first; `--max-items` split across the categories                                                                             |
+| Categories  | `refs/CategoriesList.xml.gz` (IDs and names per language)                                                                              | `categories:<name>` lists matching IDs by English name                                                                                                                                         |
+| Limits      | No download limit documented for index files                                                                                           | Our own: 24 index downloads per UTC day (ledger bucket `index_files`); the data sheets then count against the 30,000/day                                                                       |
 
 Images: see D88. They are fetched only from `images.icecat.biz` (their own client: never the API
 host), at most 60,000 a day (ledger bucket `image_files`), checked like an admin upload and kept
 in the storage driver; the Icecat link stays in the admin-only `origin_url` so a re-import never
-downloads the same file twice. Downloads that fail (e.g. 403 because a file needs a content
-token) are listed in the item's notes; the product is imported without that image.
+downloads the same file twice. Media need the **content token** next to the API token (Access
+Tokens manual §5.1): set `ICECAT_CONTENT_TOKEN`; both go as headers to the image host only, never
+to the JSON API and never into stored links (D89). Downloads that fail (e.g. 401 without a
+content token) are listed in the item's notes; the product is imported without that image.
 
 Usage (Actions → **Import admin task**, provider `icecat`): `preview` = `categories:notebook`
 prints IDs; `preview` = `index:151` (+ `max_items`) previews the most-viewed products of
 category 151 through the normal ID preview. Map the brands and categories it reports, then
 `preview` = `repeat:<job id>` previews the same IDs again (cached responses, no extra quota) with
 **import eligible** on. Feature mappings come after the first import (`list_unmapped`,
-`map_features`), as for Wikidata. If data.icecat.biz answers 403/404 although the password is
-right, the account's "Allowed IP addresses" setting may block GitHub's runners.
+`map_features`), as for Wikidata. With the API token the account's "Allowed IP addresses" are not
+checked; with user name + password they are, and may block GitHub's runners (403/404).
 
 ## Wikidata / Wikimedia Commons (checked 2026-11-27)
 

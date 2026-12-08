@@ -365,6 +365,12 @@ export function createIcecatAdapter(env: Env, now: Date = new Date()): ProviderA
       // Not documented by Icecat; our own cap (a product has at most ICECAT_MAX_IMAGES).
       quotas: [{ bucket: "image_files", limit: 60_000, windowSeconds: 86_400 }],
       minIntervalMs: 100,
+      // Media need the content token next to the API token (Access Tokens manual §1, §5.1); as
+      // headers, so the token never becomes part of a stored link (D89).
+      headers: {
+        ...(env.ICECAT_API_TOKEN ? { "api-token": env.ICECAT_API_TOKEN } : {}),
+        ...(env.ICECAT_CONTENT_TOKEN ? { "content-token": env.ICECAT_CONTENT_TOKEN } : {}),
+      },
     },
     cacheTtlSeconds,
     missingConfig: (e) => missingProviderConfig("icecat", e),

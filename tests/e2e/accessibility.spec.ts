@@ -31,7 +31,8 @@ async function audit(page: Page, label: string) {
 test.describe("Accessibility (axe, WCAG 2.1 A/AA)", () => {
   for (const scheme of ["light", "dark"] as const) {
     test(`public pages in ${scheme} mode`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
+      // The site ignores the OS setting (D90); dark mode is the visitor's stored toggle choice.
+      await page.addInitScript((theme) => window.localStorage.setItem("theme", theme), scheme);
       const problems: string[] = [];
       for (const path of PUBLIC_PAGES) {
         await page.goto(path);

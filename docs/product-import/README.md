@@ -44,17 +44,17 @@ Admin → Import Center ──queue──▶ import_jobs (kind = provider) ─�
 
 All optional (`.env.example`); the app builds and runs with none of them.
 
-| Variable                                                                      | Purpose                                                         |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `ICECAT_USERNAME`, `ICECAT_API_TOKEN`                                         | Open Icecat account: user name, or API token (recommended)      |
-| `ICECAT_PASSWORD`                                                             | Account password; only for product discovery (index files, D87) |
-| `ICECAT_DEFAULT_LANG`                                                         | Content language, default `en`                                  |
-| `WIKIDATA_USER_AGENT`                                                         | Required by Wikimedia: client name/version plus a URL or email  |
-| `UPCITEMDB_ENABLED`, `UPCITEMDB_DAILY_BUDGET`                                 | Off by default; our own cap (default 90, max 100)               |
-| `EBAY_ENABLED`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_MARKETPLACE_ID` | Off by default; Stage 7 only                                    |
-| `IMPORT_JOB_MAX_ITEMS`                                                        | Hard cap on items per job (default 500, max 5000)               |
-| `FIXTURE_PROVIDER`                                                            | Offline synthetic provider; only with `ENABLE_DEMO_DATA=true`   |
-| `PROVIDER_LIVE_TESTS`                                                         | Live smoke tests run only when `true` (none exist yet)          |
+| Variable                                                                      | Purpose                                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `ICECAT_USERNAME`, `ICECAT_API_TOKEN`                                         | Open Icecat account: user name, or API token (recommended)                               |
+| `ICECAT_PASSWORD`, `ICECAT_CONTENT_TOKEN`                                     | Password: index-file fallback without an API token; content token: image downloads (D89) |
+| `ICECAT_DEFAULT_LANG`                                                         | Content language, default `en`                                                           |
+| `WIKIDATA_USER_AGENT`                                                         | Required by Wikimedia: client name/version plus a URL or email                           |
+| `UPCITEMDB_ENABLED`, `UPCITEMDB_DAILY_BUDGET`                                 | Off by default; our own cap (default 90, max 100)                                        |
+| `EBAY_ENABLED`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_MARKETPLACE_ID` | Off by default; Stage 7 only                                                             |
+| `IMPORT_JOB_MAX_ITEMS`                                                        | Hard cap on items per job (default 500, max 5000)                                        |
+| `FIXTURE_PROVIDER`                                                            | Offline synthetic provider; only with `ENABLE_DEMO_DATA=true`                            |
+| `PROVIDER_LIVE_TESTS`                                                         | Live smoke tests run only when `true` (none exist yet)                                   |
 
 Admin settings per provider (Import Center → Providers, owners only): on/off, a daily request
 cap, and a re-sync interval in days.

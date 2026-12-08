@@ -258,7 +258,7 @@ async function prepareImages(
   const storage = c.opts.storage ?? getStorage();
   const r = await rehostImages(
     db,
-    { http, storage },
+    { http, storage, headers: c.adapter.imageRehost?.headers },
     { sourceId: c.source.id, providerProductId: record.providerProductId, images },
   );
   return { ...r, note: null, storage };

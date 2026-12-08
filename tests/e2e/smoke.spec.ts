@@ -18,15 +18,22 @@ test.describe("Stage 1 smoke", () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   });
 
-  test("theme toggle switches to dark mode", async ({ page, isMobile }) => {
-    await page.emulateMedia({ colorScheme: "light" });
+  test("starts light even when the OS prefers dark; the toggle switches to dark", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");
     await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(242, 242, 243)");
     // On phones the toggle lives in the menu sheet.
     if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("button", { name: "Switch between light and dark theme" }).click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(29, 31, 32)");
+    // The choice is remembered across pages.
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
   test("unknown routes return a real 404 page", async ({ page }) => {

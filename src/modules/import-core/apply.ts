@@ -214,10 +214,20 @@ export async function importNormalizedProduct(
           .update(productSourceRecords)
           .set({ lastSeenAt: p.retrievedAt })
           .where(eq(productSourceRecords.id, existing.id));
-        return outcome("unchanged", {
+        const res = outcome("unchanged", {
           productId: existing.productId,
           variantId: existing.variantId,
         });
+        // Re-hosted images that were missing last time (download failed, no shared storage) and
+        // have been downloaded now are still added; nothing else changes (D88).
+        if (input.storedImages?.size && existing.productId) {
+          const [target] = await tx
+            .select()
+            .from(products)
+            .where(eq(products.id, existing.productId));
+          if (target) await addImages(tx, sctx, input, target, res);
+        }
+        return res;
       }
     }
 

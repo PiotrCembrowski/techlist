@@ -16,6 +16,9 @@
  *   --map-feature "<name>=<spec key>"    Map the unmapped feature listed under <name> (its ID is read
  *                                        from the imported records, never typed) to our
  *                                        specification <key> in that feature's category. Repeatable.
+ *                                        "<category slug>:<name>=<key>" maps it in that category
+ *                                        only (for names several categories share, e.g.
+ *                                        "cpus:Processor cores=cores").
  *   --preview "<search text>"            Queue a preview (dry run, nothing imported) of that search;
  *                                        "job:<uuid>" uses an existing preview job instead;
  *                                        "repeat:<uuid>" previews that job's provider IDs again
@@ -194,14 +197,20 @@ async function main() {
         );
     }
     for (const spec of args["map-feature"]) {
-      const [rawName, rawKey] = spec.split("=");
-      const name = rawName?.trim().toLowerCase() ?? "";
-      const key = rawKey?.trim() ?? "";
+      const sep = spec.lastIndexOf("=");
+      const rawName = sep > 0 ? spec.slice(0, sep) : "";
+      const key = sep > 0 ? spec.slice(sep + 1).trim() : "";
+      // Optional "<category slug>:" prefix; feature names themselves never start with a slug.
+      const scoped = /^\s*([a-z0-9-]+)\s*:\s*(.+)$/.exec(rawName);
+      const slug = scoped && unmapped.some((u) => u.categorySlug === scoped[1]) ? scoped[1] : null;
+      const name = (slug ? scoped![2]! : rawName).trim().toLowerCase();
       if (!name || !key)
         throw new Error(`--map-feature must look like "operating system=operating_system"`);
-      const hits = unmapped.filter((u) => u.name.trim().toLowerCase() === name);
+      const hits = unmapped.filter(
+        (u) => u.name.trim().toLowerCase() === name && (!slug || u.categorySlug === slug),
+      );
       if (hits.length === 0) {
-        console.log(`Feature "${rawName}": not among the unmapped features; nothing mapped`);
+        console.log(`Feature "${rawName.trim()}": not among the unmapped features; nothing mapped`);
         continue;
       }
       for (const hit of hits) {

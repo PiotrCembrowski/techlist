@@ -30,6 +30,17 @@ describe("env", () => {
       /AUTH_SECRET/,
     );
   });
+
+  it("trims S3_ENDPOINT and explains a value without a scheme", () => {
+    const base = { DATABASE_URL: "postgres://x", AUTH_SECRET: "a".repeat(32) };
+    expect(
+      parseEnv({ ...base, S3_ENDPOINT: "  https://acc.r2.cloudflarestorage.com\n" }).S3_ENDPOINT,
+    ).toBe("https://acc.r2.cloudflarestorage.com");
+    expect(parseEnv({ ...base, S3_ENDPOINT: "  " }).S3_ENDPOINT).toBeUndefined();
+    expect(() => parseEnv({ ...base, S3_ENDPOINT: "acc.r2.cloudflarestorage.com" })).toThrow(
+      /S3_ENDPOINT must be a full URL/,
+    );
+  });
 });
 
 describe("audit redaction", () => {

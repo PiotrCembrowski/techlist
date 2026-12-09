@@ -44,7 +44,13 @@ export const envSchema = z
     STORAGE_LOCAL_DIR: z.string().min(1).default("storage/uploads"),
     S3_BUCKET: optionalSecret,
     S3_REGION: optionalSecret,
-    S3_ENDPOINT: emptyAsUnset(z.url().optional()),
+    /** Surrounding spaces and line breaks (common when pasting into a dashboard) are ignored. */
+    S3_ENDPOINT: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim() || undefined : v),
+      z
+        .url("S3_ENDPOINT must be a full URL, e.g. https://<account id>.r2.cloudflarestorage.com")
+        .optional(),
+    ),
     S3_ACCESS_KEY_ID: optionalSecret,
     S3_SECRET_ACCESS_KEY: optionalSecret,
     /**

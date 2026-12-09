@@ -62,6 +62,9 @@ The app validates all variables at startup and refuses to start with a readable 
 - `.github/workflows/ci.yml` runs typecheck, lint, formatting, migrations from scratch, the demo seed
   twice, unit and integration tests and the Playwright e2e suite against a PostgreSQL 16 service.
 - `pnpm db:migrate:fresh` (drops the schema) refuses to run with `NODE_ENV=production`.
+- On GitHub, **Actions → Database migrate → Run workflow** (`.github/workflows/db-migrate.yml`) runs
+  `pnpm db:migrate` against the `DATABASE_URL` environment's database. Run it after merging a
+  release that adds a migration, before the import workflows use the new code.
 
 ## First deployment
 

@@ -1,0 +1,30 @@
+# Applies pending Drizzle migrations to the production database (docs/DEPLOYMENT.md, "Migrations
+# in CI/CD"). Runs only when started by hand (Actions → Database migrate → Run workflow), after a
+# release that adds a migration. Never drops anything: `--fresh` is not offered here and is refused
+# with NODE_ENV=production anyway. Shares the import worker's queue so it never runs mid-import.
+name: Database migrate
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: import-worker
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: DATABASE_URL
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate

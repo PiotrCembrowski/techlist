@@ -22,7 +22,7 @@ on:
         type: boolean
         default: false
       map_features:
-        description: 'Map unmapped features by name, separated by ";": "<name>=<spec key>; …"'
+        description: 'Map unmapped features by name, separated by ";": "<name>=<spec key>; …" ("<category slug>:<name>=<key>" for one category only)'
         required: false
       preview:
         description: 'Search text to preview (nothing is imported). Icecat: "categories:<name>" or "index:<category id>,<id>"; any provider: "repeat:<job uuid>"'

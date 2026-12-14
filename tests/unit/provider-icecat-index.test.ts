@@ -193,6 +193,19 @@ describe("selectFromIndex", () => {
     expect(r.ids).toEqual(["1002", "1007", "1005"]);
     expect(r.scanned).toBe(7);
     expect(r.candidates).toEqual({ "151": 3, "222": 1 });
+    expect(r.excluded).toBe(0);
+  });
+
+  it("leaves out excluded products, so the next run returns the next most-viewed", async () => {
+    const r = await selectFromIndex(entries(), {
+      categoryIds: ["151", "222"],
+      perCategory: 2,
+      exclude: new Set(["1002", "1003", "1006"]),
+    });
+    // 1003 (SUPPLIER) and 1006 (other category) were filtered anyway; only 1002 is excluded.
+    expect(r.ids).toEqual(["1007", "1001", "1005"]);
+    expect(r.candidates).toEqual({ "151": 2, "222": 1 });
+    expect(r.excluded).toBe(1);
   });
 
   it("accepts other qualities when asked and stays bounded with many products", async () => {

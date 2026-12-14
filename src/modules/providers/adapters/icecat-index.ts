@@ -163,6 +163,9 @@ export interface SelectOptions {
   perCategory: number;
   /** Data-sheet qualities accepted; default editor-checked only ("ICECAT"). */
   qualities?: readonly string[];
+  /** Icecat product IDs to leave out (e.g. already previewed or imported), so a later run
+   * returns the next most-viewed products instead of the same ones. */
+  exclude?: ReadonlySet<string>;
 }
 
 export interface SelectResult {
@@ -171,6 +174,8 @@ export interface SelectResult {
   scanned: number;
   /** Products in each chosen category that passed the filters (before the per-category cap). */
   candidates: Record<string, number>;
+  /** Products that passed the filters but were left out by `exclude`. */
+  excluded: number;
 }
 
 /**
@@ -189,12 +194,17 @@ export async function selectFromIndex(
   const byViews = (a: IcecatIndexEntry, b: IcecatIndexEntry) =>
     b.views - a.views || Number(a.icecatId) - Number(b.icecatId);
   let scanned = 0;
+  let excluded = 0;
   for await (const e of entries) {
     scanned++;
     const list = top.get(e.categoryId);
     if (!list) continue;
     if (e.onMarket === false) continue;
     if (!e.quality || !qualities.has(e.quality)) continue;
+    if (opts.exclude?.has(e.icecatId)) {
+      excluded++;
+      continue;
+    }
     candidates[e.categoryId]!++;
     list.push(e);
     if (list.length >= opts.perCategory * 2) {
@@ -208,7 +218,7 @@ export async function selectFromIndex(
     const list = top.get(c)!.sort(byViews).slice(0, opts.perCategory);
     for (const e of list) if (!seen.has(e.icecatId) && seen.add(e.icecatId)) ids.push(e.icecatId);
   }
-  return { ids, scanned, candidates };
+  return { ids, scanned, candidates, excluded };
 }
 
 export interface IcecatCategoryHit {

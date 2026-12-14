@@ -539,3 +539,14 @@ One entry per non-obvious engineering decision: **decision**, **reason**, **alte
 - **Decision:** next-themes runs with `defaultTheme="light"` and `enableSystem={false}`: every visit starts on the light "Drafting Sheet" ground whatever the OS setting, and dark mode appears only after the visitor picks it with the existing theme toggle (remembered in `localStorage`, as before). `theme-color` is the light ground only. The light tokens are aligned with the Industry light theme: hover/selected tint `--accent` is accent-200 `#d6ebff` (was a 7 % grey wash), the focus ring is the accent `#416180` (was `#5980a6`, 3.7:1), and shadows and the mobile-nav scrim are tokens (`--elevation-sm/md/lg/tray` → `shadow-sm/md/lg/tray`, `--overlay` → `bg-overlay`) instead of hard-coded values in components. The dark palette itself is unchanged. The e2e axe run in dark mode now sets the stored choice instead of emulating the OS setting.
 - **Reason:** The owner asked for the light palette as the site's look, keeping the toggle but not following the OS (several visitors on dark-mode devices saw the dark theme first).
 - **Alternatives:** Removing dark mode (owner chose to keep the toggle); keeping `system` as the default (rejected by the owner); renaming the tokens to `--color-bg` / `--color-accent` etc. (`--color-accent` already means the shadcn hover tint in Tailwind; the role → token map is documented at the top of `globals.css` instead).
+
+## 2026-12-14 — More Icecat products
+
+### D91. Icecat index discovery skips products earlier jobs already queued
+
+- **Decision:** `--preview "index:<category id>,…"` leaves out every Icecat product ID that any earlier Icecat job (preview or import, any status) already holds as an item (`knownProviderKeys()`, at most 200,000 keys), and then keeps the most-viewed of the rest as before. Running the same `index:` preview again therefore brings the next 500 products instead of the same ones. The task prints how many products it skipped. Products skipped this way can still be previewed again with `repeat:<job id>`, for example after a brand or mapping is added.
+- **Reason:** After the first 500 products of each category, the owner asked to keep adding. The index selection is deterministic (view counts), so without this every run returned the same products, which came back "unchanged" or "needs review" and used up quota.
+- **Alternatives:**
+  - An offset (`index:151+500`): this breaks when view counts change between index files, and the caller has to keep count.
+  - Excluding only products in our catalogue: products that are restricted, from unknown brands, or waiting in review would come back in every batch.
+- **Also:** Products a preview did not import because of an unknown brand are not offered again by `index:`. Re-run their preview with `repeat:` after adding the brand.

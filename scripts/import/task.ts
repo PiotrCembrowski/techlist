@@ -26,7 +26,9 @@
  *                                        "categories:<name>" lists Icecat category IDs by name;
  *                                        "index:<id>,<id>[@file]" previews the most-viewed
  *                                        products of those Icecat categories from the index file
- *                                        (--max-items in total, split across the categories).
+ *                                        (--max-items in total, split across the categories) that
+ *                                        no earlier Icecat job has queued, so each run brings the
+ *                                        next ones.
  *   --import-ids "<id>,<id>"             Queue an import of these provider IDs (e.g. to apply new
  *                                        feature mappings to products imported earlier).
  *   --max-items <n>                      Item cap for the preview (≤ IMPORT_JOB_MAX_ITEMS).
@@ -51,6 +53,7 @@ import {
   enqueueProviderJob,
   getProviderJob,
   importFromPreview,
+  knownProviderKeys,
 } from "@/modules/import-jobs/service";
 import { ensureAdaptersRegistered } from "@/modules/providers/adapters";
 import {
@@ -278,14 +281,18 @@ async function main() {
     // --max-items is the total across the categories (never above the job cap): each category
     // gets an equal share rounded up, and the combined list is cut to the total.
     const total = Math.min(maxItems ?? env.IMPORT_JOB_MAX_ITEMS, env.IMPORT_JOB_MAX_ITEMS);
+    // Products any earlier Icecat job queued are skipped, so each run brings the next ones.
+    const known = await knownProviderKeys(db, provider);
     const found = await discoverIcecatIds(icecatHttp(env), env, {
       categoryIds,
       perCategory: Math.ceil(total / categoryIds.length),
       file: icecatIndex[2],
+      exclude: known,
     });
     console.log(
       `Icecat index ${found.file}: ${found.scanned} products scanned; ` +
-        categoryIds.map((c) => `category ${c}: ${found.candidates[c]} candidates`).join(", "),
+        categoryIds.map((c) => `category ${c}: ${found.candidates[c]} new candidates`).join(", ") +
+        `; ${found.excluded} seen in earlier jobs skipped`,
     );
     const ids = found.ids.slice(0, total);
     if (ids.length === 0) console.log("No products found; nothing queued");

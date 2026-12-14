@@ -26,6 +26,7 @@ import {
   enqueueSyncJob,
   getProviderJob,
   importFromPreview,
+  knownProviderKeys,
   retryFailedItems,
 } from "@/modules/import-jobs/service";
 import { ensureProviderSource } from "@/modules/import-jobs/sources";
@@ -177,6 +178,24 @@ describe("running jobs", () => {
     await expect(importFromPreview(ctx(), env, preview.id, new Set(["FIX-2001"]))).rejects.toThrow(
       /at least one eligible/,
     );
+  });
+
+  it("lists the item keys every job of a provider has queued, previewed or imported", async () => {
+    expect(await knownProviderKeys(db(), "fixture")).toEqual(new Set());
+    await enqueueProviderJob(ctx(), env, {
+      provider: "fixture",
+      query: { mode: "ids", values: ["FIX-1001", "FIX-1002"], dryRun: true },
+    });
+    await drain();
+    await enqueueProviderJob(ctx(), env, {
+      provider: "fixture",
+      query: { mode: "ids", values: ["FIX-1002", "FIX-1003"] },
+    });
+    // Queued (still pending) items count too, so discovery never queues a product twice.
+    expect(await knownProviderKeys(db(), "fixture")).toEqual(
+      new Set(["FIX-1001", "FIX-1002", "FIX-1003"]),
+    );
+    expect(await knownProviderKeys(db(), "icecat")).toEqual(new Set());
   });
 
   it("a drain run waits for a job due again within its budget, not for later ones", async () => {

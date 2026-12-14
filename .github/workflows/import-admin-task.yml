@@ -25,7 +25,7 @@ on:
         description: 'Map unmapped features by name, separated by ";": "<name>=<spec key>; …" ("<category slug>:<name>=<key>" for one category only)'
         required: false
       preview:
-        description: 'Search text to preview (nothing is imported). Icecat: "categories:<name>" or "index:<category id>,<id>"; any provider: "repeat:<job uuid>"'
+        description: 'Search text to preview (nothing is imported). Icecat: "categories:<name>" or "index:<category id>,<id>" (skips products earlier jobs already queued); any provider: "repeat:<job uuid>"'
         required: false
       import_ids:
         description: "Provider IDs to (re-)import, comma-separated (e.g. Q53645452,Q57972349)"

@@ -289,6 +289,24 @@ export async function importFromPreview(
   });
 }
 
+/** Upper bound for knownProviderKeys (far above what the daily provider quotas allow). */
+export const KNOWN_PROVIDER_KEYS_LIMIT = 200_000;
+
+/**
+ * Every item key (provider product ID, GTIN, …) any job of this provider has queued, previewed
+ * or imported, at most `KNOWN_PROVIDER_KEYS_LIMIT`. Used so that discovery skips products seen
+ * before; those stay reachable through "repeat:<job id>".
+ */
+export async function knownProviderKeys(db: DbOrTx, provider: string): Promise<Set<string>> {
+  const rows = await db
+    .selectDistinct({ key: importJobItems.externalKey })
+    .from(importJobItems)
+    .innerJoin(importJobs, eq(importJobs.id, importJobItems.jobId))
+    .where(eq(importJobs.provider, provider))
+    .limit(KNOWN_PROVIDER_KEYS_LIMIT);
+  return new Set(rows.map((r) => r.key));
+}
+
 export async function getProviderJob(db: DbOrTx, jobId: string) {
   const [job] = await db.select().from(importJobs).where(eq(importJobs.id, jobId));
   if (!job || job.kind !== "provider") return null;

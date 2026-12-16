@@ -3,6 +3,8 @@
 # it. Runs only when started by hand (Actions → Import admin task → Run workflow), in the same
 # environment as the import worker. Every change is audited like an admin change.
 name: Import admin task
+# The lane is in the run name, so a script that dispatches to several lanes can find its runs.
+run-name: "Import admin task · lane ${{ inputs.lane || 'shared' }} · ${{ inputs.provider }}"
 
 on:
   workflow_dispatch:
@@ -25,7 +27,7 @@ on:
         description: 'Map unmapped features by name, separated by ";": "<name>=<spec key>; …" ("<category slug>:<name>=<key>" for one category only)'
         required: false
       preview:
-        description: 'Search text to preview (nothing is imported). Icecat: "categories:<name>" or "index:<category id>,<id>" (skips products earlier jobs already queued); any provider: "repeat:<job uuid>"'
+        description: 'Search text to preview (nothing is imported). Icecat: "categories:<name>" or "index:<category id>,<id>" (skips products earlier jobs already queued; "index-each:" queues one preview per category); any provider: "repeat:<job uuid>"'
         required: false
       import_ids:
         description: "Provider IDs to (re-)import, comma-separated (e.g. Q53645452,Q57972349)"
@@ -41,9 +43,17 @@ on:
         description: "Process the queued jobs now and print the results"
         type: boolean
         default: true
+      lane:
+        description: 'Queue to run in: "shared" waits for the import worker and migrations; lanes 1-3 run beside it (one job is still processed by one worker at a time)'
+        type: choice
+        options: [shared, "1", "2", "3"]
+        default: shared
 
+# One run at a time per lane. The shared lane is the group the scheduled import worker and the
+# migration workflow use; lanes 1-3 let previews and imports of different jobs run in parallel
+# (the worker claims jobs with SKIP LOCKED and a lease, quota reservations are atomic).
 concurrency:
-  group: import-worker
+  group: ${{ (inputs.lane == '' || inputs.lane == 'shared') && 'import-worker' || format('import-lane-{0}', inputs.lane) }}
   cancel-in-progress: false
 
 jobs:

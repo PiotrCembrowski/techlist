@@ -550,3 +550,13 @@ One entry per non-obvious engineering decision: **decision**, **reason**, **alte
   - An offset (`index:151+500`): this breaks when view counts change between index files, and the caller has to keep count.
   - Excluding only products in our catalogue: products that are restricted, from unknown brands, or waiting in review would come back in every batch.
 - **Also:** Products a preview did not import because of an unknown brand are not offered again by `index:`. Re-run their preview with `repeat:` after adding the brand.
+
+### D92. Parallel import lanes, and one index download for several category previews
+
+- **Decision:** The Import admin task workflow has a `lane` input: `shared` (the default) keeps the `import-worker` concurrency group, which the scheduled import worker and the migration workflow also use. Lanes `1`–`3` each get their own group (`import-lane-<n>`), so up to three more previews or imports run at the same time. The new preview form `index-each:<id>,<id>` downloads the Icecat index once and queues one preview job per category, with up to `--max-items` each. `selectFromIndex` also returns the chosen IDs per category.
+- **Reason:** The owner asked to speed up the bulk Icecat import. A product takes about 12 s (datasheet, up to six image downloads and uploads, the duplicate check and the writes). Request spacing and run start-up are small; what limited throughput was the single concurrency group. The runner already claims jobs with `FOR UPDATE SKIP LOCKED` and a lease, and quota reservations are a single atomic upsert, so separate jobs can safely run in parallel. One category per lane also keeps parallel jobs from racing on the same duplicate candidates. Downloading the index once per round keeps the index-file quota (24 a day) from running out at the faster pace.
+- **Alternatives:**
+  - Processing several items of one job at once: similar products imported at the same moment could miss each other in the duplicate check, and the runner's checkpointing assumes items run in order.
+  - Longer drain runs: these save only about 10 s of setup per 9-minute run.
+  - More lanes: three already use about two-thirds of the daily image quota.
+- **Also:** The migration workflow does not wait for lanes 1–3, so let running lanes finish before migrating (docs/DEPLOYMENT.md).

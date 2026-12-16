@@ -3,6 +3,8 @@
 # it. Runs only when started by hand (Actions → Import admin task → Run workflow), in the same
 # environment as the import worker. Every change is audited like an admin change.
 name: Import admin task
+# The lane is in the run name, so a script that dispatches to several lanes can find its runs.
+run-name: "Import admin task · lane ${{ inputs.lane || 'shared' }} · ${{ inputs.provider }}"
 
 on:
   workflow_dispatch:

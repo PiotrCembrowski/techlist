@@ -171,6 +171,8 @@ export interface SelectOptions {
 export interface SelectResult {
   /** Most-viewed first within each category; categories in the order given. */
   ids: string[];
+  /** The same IDs per category (an ID listed under two categories counts for the first). */
+  byCategory: Record<string, string[]>;
   scanned: number;
   /** Products in each chosen category that passed the filters (before the per-category cap). */
   candidates: Record<string, number>;
@@ -213,12 +215,18 @@ export async function selectFromIndex(
     }
   }
   const ids: string[] = [];
+  const byCategory: Record<string, string[]> = {};
   const seen = new Set<string>();
   for (const c of opts.categoryIds) {
     const list = top.get(c)!.sort(byViews).slice(0, opts.perCategory);
-    for (const e of list) if (!seen.has(e.icecatId) && seen.add(e.icecatId)) ids.push(e.icecatId);
+    byCategory[c] = [];
+    for (const e of list)
+      if (!seen.has(e.icecatId) && seen.add(e.icecatId)) {
+        ids.push(e.icecatId);
+        byCategory[c].push(e.icecatId);
+      }
   }
-  return { ids, scanned, candidates, excluded };
+  return { ids, byCategory, scanned, candidates, excluded };
 }
 
 export interface IcecatCategoryHit {

@@ -191,6 +191,7 @@ describe("selectFromIndex", () => {
     const r = await selectFromIndex(entries(), { categoryIds: ["151", "222"], perCategory: 2 });
     // 1003 is SUPPLIER quality, 1004 is off the market, 1006 is another category.
     expect(r.ids).toEqual(["1002", "1007", "1005"]);
+    expect(r.byCategory).toEqual({ "151": ["1002", "1007"], "222": ["1005"] });
     expect(r.scanned).toBe(7);
     expect(r.candidates).toEqual({ "151": 3, "222": 1 });
     expect(r.excluded).toBe(0);
@@ -204,6 +205,7 @@ describe("selectFromIndex", () => {
     });
     // 1003 (SUPPLIER) and 1006 (other category) were filtered anyway; only 1002 is excluded.
     expect(r.ids).toEqual(["1007", "1001", "1005"]);
+    expect(r.byCategory).toEqual({ "151": ["1007", "1001"], "222": ["1005"] });
     expect(r.candidates).toEqual({ "151": 2, "222": 1 });
     expect(r.excluded).toBe(1);
   });

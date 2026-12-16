@@ -65,6 +65,8 @@ The app validates all variables at startup and refuses to start with a readable 
 - On GitHub, **Actions → Database migrate → Run workflow** (`.github/workflows/db-migrate.yml`) runs
   `pnpm db:migrate` against the `DATABASE_URL` environment's database. Run it after merging a
   release that adds a migration, before the import workflows use the new code.
+  It waits for the shared import queue but not for import lanes 1–3 of the Import admin task
+  (D92): let running lanes finish before migrating.
 
 ## First deployment
 

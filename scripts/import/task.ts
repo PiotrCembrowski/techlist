@@ -28,7 +28,8 @@
  *                                        products of those Icecat categories from the index file
  *                                        (--max-items in total, split across the categories) that
  *                                        no earlier Icecat job has queued, so each run brings the
- *                                        next ones.
+ *                                        next ones; "index-each:<id>,<id>" queues one preview per
+ *                                        category with up to --max-items each (one download).
  *   --import-ids "<id>,<id>"             Queue an import of these provider IDs (e.g. to apply new
  *                                        feature mappings to products imported earlier).
  *   --max-items <n>                      Item cap for the preview (≤ IMPORT_JOB_MAX_ITEMS).
@@ -253,7 +254,7 @@ async function main() {
   const previewText = args.preview?.trim() ?? "";
   const existing = /^job:([0-9a-f-]{36})$/i.exec(previewText);
   const repeat = /^repeat:([0-9a-f-]{36})$/i.exec(previewText);
-  const icecatIndex = /^index:([\d,\s]+)(?:@(\S+))?$/i.exec(previewText);
+  const icecatIndex = /^index(-each)?:([\d,\s]+)(?:@(\S+))?$/i.exec(previewText);
   const icecatCategories = /^categories:(.+)$/i.exec(previewText);
   if (existing && !jobId) {
     jobId = existing[1]!;
@@ -277,16 +278,19 @@ async function main() {
     console.log(`Icecat categories matching "${icecatCategories[1]!.trim()}": ${hits.length}`);
     for (const h of hits) console.log(`  ${h.id}  ${h.name}`);
   } else if (icecatIndex && !jobId) {
-    const categoryIds = [...new Set(icecatIndex[1]!.split(/[,\s]+/).filter(Boolean))];
-    // --max-items is the total across the categories (never above the job cap): each category
-    // gets an equal share rounded up, and the combined list is cut to the total.
-    const total = Math.min(maxItems ?? env.IMPORT_JOB_MAX_ITEMS, env.IMPORT_JOB_MAX_ITEMS);
+    const each = Boolean(icecatIndex[1]);
+    const categoryIds = [...new Set(icecatIndex[2]!.split(/[,\s]+/).filter(Boolean))];
+    // "index:" --max-items is the total across the categories (never above the job cap): each
+    // category gets an equal share rounded up, and the combined list is cut to the total.
+    // "index-each:" queues one preview job per category with up to --max-items each, from a
+    // single index download (the index file quota is small), e.g. for parallel import lanes.
+    const cap = Math.min(maxItems ?? env.IMPORT_JOB_MAX_ITEMS, env.IMPORT_JOB_MAX_ITEMS);
     // Products any earlier Icecat job queued are skipped, so each run brings the next ones.
     const known = await knownProviderKeys(db, provider);
     const found = await discoverIcecatIds(icecatHttp(env), env, {
       categoryIds,
-      perCategory: Math.ceil(total / categoryIds.length),
-      file: icecatIndex[2],
+      perCategory: each ? cap : Math.ceil(cap / categoryIds.length),
+      file: icecatIndex[3],
       exclude: known,
     });
     console.log(
@@ -294,16 +298,21 @@ async function main() {
         categoryIds.map((c) => `category ${c}: ${found.candidates[c]} new candidates`).join(", ") +
         `; ${found.excluded} seen in earlier jobs skipped`,
     );
-    const ids = found.ids.slice(0, total);
-    if (ids.length === 0) console.log("No products found; nothing queued");
-    else {
+    const batches = each
+      ? categoryIds.map((c) => ({ label: ` of category ${c}`, ids: found.byCategory[c] ?? [] }))
+      : [{ label: "", ids: found.ids.slice(0, cap) }];
+    for (const b of batches) {
+      if (b.ids.length === 0) {
+        console.log(`No products found${b.label}; nothing queued`);
+        continue;
+      }
       const job = await enqueueProviderJob(ctx, env, {
         provider,
-        query: { mode: "ids", values: ids, dryRun: true },
-        maxItems: ids.length,
+        query: { mode: "ids", values: b.ids, dryRun: true },
+        maxItems: b.ids.length,
       });
-      jobId = job.id;
-      console.log(`Preview queued: job ${job.id} (${ids.length} most-viewed products)`);
+      jobId ??= job.id;
+      console.log(`Preview queued: job ${job.id} (${b.ids.length} most-viewed products${b.label})`);
     }
   } else if (previewText && !jobId) {
     const job = await enqueueProviderJob(ctx, env, {

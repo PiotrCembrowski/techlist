@@ -11,6 +11,8 @@ import {
   scanXmlTags,
   searchIcecatCategories,
   selectFromIndex,
+  parseCategorySpec,
+  chunkIds,
   textChunks,
   type IcecatIndexEntry,
 } from "@/modules/providers/adapters/icecat-index";
@@ -233,6 +235,28 @@ describe("selectFromIndex", () => {
     const big = await selectFromIndex(many(), { categoryIds: ["5"], perCategory: 3 });
     expect(big.ids).toEqual(["996", "1993", "2990"]);
     expect(big.candidates["5"]).toBe(10_000);
+  });
+});
+
+describe("parseCategorySpec and chunkIds", () => {
+  it("reads job counts only in the index-each form", () => {
+    expect(parseCategorySpec("151*3, 1637", true)).toEqual({
+      categoryIds: ["151", "1637"],
+      jobs: { "151": 3, "1637": 1 },
+    });
+    expect(parseCategorySpec("151,222 151", false)).toEqual({
+      categoryIds: ["151", "222"],
+      jobs: { "151": 1, "222": 1 },
+    });
+    expect(() => parseCategorySpec("151*3", false)).toThrow(/index-each/);
+    expect(() => parseCategorySpec("151*0", true)).toThrow(/between 1 and 5/);
+    expect(() => parseCategorySpec("151*6", true)).toThrow(/between 1 and 5/);
+    expect(() => parseCategorySpec("laptops", true)).toThrow(/not an Icecat category ID/);
+  });
+
+  it("splits IDs into chunks in order", () => {
+    expect(chunkIds(["1", "2", "3", "4", "5"], 2)).toEqual([["1", "2"], ["3", "4"], ["5"]]);
+    expect(chunkIds([], 2)).toEqual([]);
   });
 });
 

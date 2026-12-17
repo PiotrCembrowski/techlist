@@ -349,6 +349,38 @@ function langFolder(env: Env) {
   return env.ICECAT_DEFAULT_LANG.toUpperCase();
 }
 
+/** Most preview jobs one "<category id>*<n>" may ask for. */
+export const MAX_JOBS_PER_CATEGORY = 5;
+
+/**
+ * Parses "151*3, 1637" into category IDs and how many preview jobs each gets (default 1). A
+ * count is accepted only when `allowCounts` (the "index-each:" form).
+ */
+export function parseCategorySpec(
+  text: string,
+  allowCounts: boolean,
+): { categoryIds: string[]; jobs: Record<string, number> } {
+  const jobs: Record<string, number> = {};
+  for (const token of text.split(/[,\s]+/).filter(Boolean)) {
+    const m = /^(\d{1,9})(?:\*(\d{1,2}))?$/.exec(token);
+    if (!m) throw new Error(`"${token}" is not an Icecat category ID, e.g. 151 or 151*3`);
+    if (m[2] !== undefined && !allowCounts)
+      throw new Error(`"${token}": a job count ("*n") needs the "index-each:" form`);
+    const n = m[2] === undefined ? 1 : Number(m[2]);
+    if (n < 1 || n > MAX_JOBS_PER_CATEGORY)
+      throw new Error(`"${token}": between 1 and ${MAX_JOBS_PER_CATEGORY} jobs per category`);
+    jobs[m[1]!] = Math.max(jobs[m[1]!] ?? 0, n);
+  }
+  return { categoryIds: Object.keys(jobs), jobs };
+}
+
+/** Splits IDs into consecutive chunks of at most `size` (most-viewed in the first chunk). */
+export function chunkIds(ids: readonly string[], size: number): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+
 /** Streams the Open Icecat index and returns the chosen product IDs (see selectFromIndex). */
 export async function discoverIcecatIds(
   http: ProviderHttpClient,

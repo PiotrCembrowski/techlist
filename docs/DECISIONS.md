@@ -560,3 +560,10 @@ One entry per non-obvious engineering decision: **decision**, **reason**, **alte
   - Longer drain runs: these save only about 10 s of setup per 9-minute run.
   - More lanes: three already use about two-thirds of the daily image quota.
 - **Also:** The migration workflow does not wait for lanes 1–3, so let running lanes finish before migrating (docs/DEPLOYMENT.md).
+
+### D93. Several preview jobs of one category from one index download
+
+- **Decision:** In the `index-each:` form, a category ID may carry a job count: `index-each:151*3,1637` queues three preview jobs for category 151 and one for category 1637, each with up to `--max-items` products. Within a category the most-viewed products go into the first job. The count is limited to 5 per category and is rejected in the plain `index:` form. The owner's rounds now run three laptop jobs in lanes 1–3 and the headphones in the shared lane.
+- **Reason:** The owner asked to run three laptop batches at once, since graphics cards on Icecat are nearly used up. Three separate discoveries per round would take three index downloads, and at two-hour rounds that goes over the 24-a-day index quota.
+- **Alternatives:** Raising the per-job cap (one worker processes a job's items in order, so this gives no speed-up); separate discoveries (index quota).
+- **Accepted risk:** D92 kept one category per lane so that parallel jobs could not race in the duplicate check. Laptops from one batch are matched against laptops imported by another batch at the same moment only if one of them has committed first. A pair of near-identical laptops in two parallel batches can therefore both be created instead of one going to review as a "similar product". The owner accepted this for the speed. Nothing finds such pairs automatically afterwards; they are spotted by a person, like any duplicate that reaches the catalogue.

@@ -12,6 +12,7 @@ import {
   getQuotaStatus,
   ProviderQuotaExceededError,
   reserveQuota,
+  ruleWindow,
   windowStart,
 } from "@/modules/providers/core/quota";
 import { registerAdapter, unregisterAdapter } from "@/modules/providers/core/registry";
@@ -83,6 +84,24 @@ describe("quota ledger", () => {
     expect(windowStart(new Date("2026-11-26T15:00:00Z"), DAY).toISOString()).toBe(
       "2026-11-26T00:00:00.000Z",
     );
+  });
+
+  it("counts calendar-month rules per UTC month and reports the next month as the reset", async () => {
+    const rules = [{ bucket: "month", limit: 2, windowSeconds: 31 * DAY, calendarMonth: true }];
+    await reserveQuota(db(), "icecat", rules, { now: new Date("2026-12-01T00:00:00Z") });
+    await reserveQuota(db(), "icecat", rules, { now: new Date("2026-12-31T23:59:59Z") });
+    await expect(
+      reserveQuota(db(), "icecat", rules, { now: new Date("2026-12-18T12:00:00Z") }),
+    ).rejects.toMatchObject({ resetsAt: new Date("2027-01-01T00:00:00Z") });
+    await reserveQuota(db(), "icecat", rules, { now: new Date("2027-01-01T00:00:00Z") });
+    const [jan] = await getQuotaStatus(db(), "icecat", rules, new Date("2027-01-20T00:00:00Z"));
+    expect(jan).toMatchObject({
+      used: 1,
+      remaining: 1,
+      windowStart: new Date("2027-01-01T00:00:00Z"),
+      resetsAt: new Date("2027-02-01T00:00:00Z"),
+    });
+    expect(ruleWindow(new Date("2028-02-10T00:00:00Z"), rules[0]!).seconds).toBe(29 * DAY);
   });
 });
 

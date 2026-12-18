@@ -56,7 +56,10 @@ export interface QuotaRule {
   /** e.g. `requests`, `searches`. */
   bucket: string;
   limit: number;
+  /** Fixed window length; ignored when `calendarMonth` is set. */
   windowSeconds: number;
+  /** Window = the UTC calendar month, matching how hosts bill monthly allowances (D94). */
+  calendarMonth?: boolean;
 }
 
 export interface ProviderFeature {

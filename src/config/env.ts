@@ -93,6 +93,18 @@ export const envSchema = z
       .regex(/^[a-z]{2}(_[A-Z]{2})?$/, "ICECAT_DEFAULT_LANG must look like en or en_GB")
       .default("en"),
     /**
+     * Hours an Icecat product sheet stays in the database response cache, so importing a preview
+     * reuses its download. Reading a cached sheet back costs database network transfer (often
+     * 50–200 KB a product), so hosts that bill transfer set 0: no cache, each sheet is fetched
+     * from Icecat again (D94).
+     */
+    ICECAT_CACHE_HOURS: emptyAsUnset(z.coerce.number().int().min(0).max(168).default(24)),
+    /**
+     * Most Icecat product requests per calendar month (UTC), across every worker and preview;
+     * unset = no monthly cap. Keeps imports inside a database plan's monthly transfer (D94).
+     */
+    ICECAT_MONTHLY_LIMIT: emptyAsUnset(z.coerce.number().int().min(1).optional()),
+    /**
      * Wikimedia requires a descriptive User-Agent with contact details for API clients, e.g.
      * `Specbase/1.0 (https://example.com/contact; ops@example.com)`. Wikidata is off without it.
      */

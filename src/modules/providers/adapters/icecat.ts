@@ -314,7 +314,8 @@ export function parseIcecatResponse(
 }
 
 export function createIcecatAdapter(env: Env, now: Date = new Date()): ProviderAdapter {
-  const cacheTtlSeconds = 86_400;
+  // 0 turns the database cache off where reading it back costs metered transfer (D94).
+  const cacheTtlSeconds = env.ICECAT_CACHE_HOURS * 3600;
   // OCL §1 notice; the adapter is created per worker run / admin request, so the year is the
   // year of retrieval for the source records written with it.
   const year = now.getUTCFullYear();
@@ -330,7 +331,7 @@ export function createIcecatAdapter(env: Env, now: Date = new Date()): ProviderA
   async function get(params: Record<string, string>, ctx: ProviderContext, cache = true) {
     const res = await ctx.http.request(url(params), {
       headers: env.ICECAT_API_TOKEN ? { "api-token": env.ICECAT_API_TOKEN } : {},
-      cacheTtlSeconds: cache ? cacheTtlSeconds : undefined,
+      cacheTtlSeconds: cache && cacheTtlSeconds > 0 ? cacheTtlSeconds : undefined,
     });
     return parseIcecatResponse(res.status, res.body);
   }
@@ -355,7 +356,19 @@ export function createIcecatAdapter(env: Env, now: Date = new Date()): ProviderA
       imageLicence: "provider",
       unverified: false,
     },
-    quotas: [{ bucket: "datasheets", limit: ICECAT_DAILY_LIMIT, windowSeconds: 86_400 }],
+    quotas: [
+      { bucket: "datasheets", limit: ICECAT_DAILY_LIMIT, windowSeconds: 86_400 },
+      ...(env.ICECAT_MONTHLY_LIMIT
+        ? [
+            {
+              bucket: "datasheets_month",
+              limit: env.ICECAT_MONTHLY_LIMIT,
+              windowSeconds: 31 * 86_400,
+              calendarMonth: true,
+            },
+          ]
+        : []),
+    ],
     allowedHosts: [ICECAT_API_HOST],
     // Not documented by Icecat; our own spacing to stay well inside fair use.
     minIntervalMs: 200,
@@ -372,7 +385,7 @@ export function createIcecatAdapter(env: Env, now: Date = new Date()): ProviderA
         ...(env.ICECAT_CONTENT_TOKEN ? { "content-token": env.ICECAT_CONTENT_TOKEN } : {}),
       },
     },
-    cacheTtlSeconds,
+    cacheTtlSeconds: cacheTtlSeconds > 0 ? cacheTtlSeconds : undefined,
     missingConfig: (e) => missingProviderConfig("icecat", e),
 
     async healthCheck(ctx): Promise<ProviderHealth> {

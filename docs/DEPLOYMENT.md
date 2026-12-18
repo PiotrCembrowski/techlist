@@ -22,6 +22,16 @@ on providers where the application role cannot create extensions, create them on
 connection string if the provider offers one and keep `DB_POOL_MAX` × instances below the
 provider's connection limit.
 
+**Metered transfer (Neon's free plan: 5 GB a month).** Data read out of the database counts,
+whether the website or an import reads it. When the allowance is used up, every query fails, so
+the website returns errors until the month resets. That happened on 2026-12-18 after round-the-clock
+Icecat imports. The import workflows therefore set `ICECAT_CACHE_HOURS=0`, so Icecat sheets are not
+read back from the database cache, and `ICECAT_MONTHLY_LIMIT`, a repository variable that defaults
+to 4,000 Icecat requests per calendar month (D94). To change the cap, set the
+`ICECAT_MONTHLY_LIMIT` repository variable. Before raising it, run one small batch and check the
+transfer it used in the Neon dashboard. A paid plan removes the problem: Neon Launch includes
+500 GB a month.
+
 ## Environment variables
 
 Set in the platform's secret store, never in the repository (`.env.example` lists them all):
@@ -37,6 +47,7 @@ Set in the platform's secret store, never in the repository (`.env.example` list
 | `ALLOW_DEMO_SEED`                                                | Leave `false`. The demo seed refuses to run with `NODE_ENV=production` otherwise.                                      |
 | `OFFER_STALE_HOURS`, `SUSPICIOUS_PRICE_DEVIATION`, `DB_POOL_MAX` | Defaults are fine to start.                                                                                            |
 | `MANUFACTURER_FILES_DIR`, `LICENSED_FEED_*`, `AFFILIATE_FEED_*`  | Only with a provider agreement (`docs/DATA_ACQUISITION.md`).                                                           |
+| `ICECAT_CACHE_HOURS`, `ICECAT_MONTHLY_LIMIT`                     | `0` and a monthly cap on databases with metered transfer (see Managed PostgreSQL); defaults: 24 h cache, no cap.       |
 
 The app validates all variables at startup and refuses to start with a readable error.
 

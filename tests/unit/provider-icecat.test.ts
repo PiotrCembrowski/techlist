@@ -297,6 +297,23 @@ describe("Open Icecat adapter", () => {
     expect(adapter.quotas[0]!.limit * 31).toBeLessThan(1_000_000);
   });
 
+  it("caches sheets for 24 h by default; ICECAT_CACHE_HOURS=0 turns the cache off", () => {
+    expect(setup({ ICECAT_USERNAME: "fixture-user" }).adapter.cacheTtlSeconds).toBe(86_400);
+    const off = setup({ ICECAT_USERNAME: "fixture-user", ICECAT_CACHE_HOURS: "0" }).adapter;
+    expect(off.cacheTtlSeconds).toBeUndefined();
+  });
+
+  it("adds a calendar-month request cap only when ICECAT_MONTHLY_LIMIT is set", () => {
+    const plain = setup({ ICECAT_USERNAME: "fixture-user", ICECAT_MONTHLY_LIMIT: "" }).adapter;
+    expect(plain.quotas.map((q) => q.bucket)).toEqual(["datasheets"]);
+    const capped = setup({ ICECAT_USERNAME: "fixture-user", ICECAT_MONTHLY_LIMIT: "4000" }).adapter;
+    expect(capped.quotas[1]).toMatchObject({
+      bucket: "datasheets_month",
+      limit: 4000,
+      calendarMonth: true,
+    });
+  });
+
   it("looks up a GTIN with the user name, and keeps the user name out of logs", async () => {
     const { adapter, ctx } = setup({ ICECAT_USERNAME: "fixture-user", ICECAT_DEFAULT_LANG: "en" });
     replies = [reply(okBody())];

@@ -21,6 +21,24 @@ export function windowStart(now: Date, windowSeconds: number): Date {
   return new Date(Math.floor(now.getTime() / ms) * ms);
 }
 
+/** The window of `rule` containing `now`: fixed-length, or the UTC calendar month. */
+export function ruleWindow(
+  now: Date,
+  rule: QuotaRule,
+): { start: Date; end: Date; seconds: number } {
+  if (rule.calendarMonth) {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    return { start, end, seconds: (end.getTime() - start.getTime()) / 1000 };
+  }
+  const start = windowStart(now, rule.windowSeconds);
+  return {
+    start,
+    end: new Date(start.getTime() + rule.windowSeconds * 1000),
+    seconds: rule.windowSeconds,
+  };
+}
+
 /**
  * Reserves `units` in every rule's current window BEFORE a provider call, all or nothing. Each
  * reservation is one statement that only succeeds while used + units ≤ limit, so concurrent
@@ -39,10 +57,10 @@ export async function reserveQuota(
   const now = opts.now ?? new Date();
   await db.transaction(async (tx) => {
     for (const rule of rules) {
-      const start = windowStart(now, rule.windowSeconds);
+      const { start, end, seconds } = ruleWindow(now, rule);
       const rows = await tx.execute<{ used: number }>(sql`
         INSERT INTO provider_quota_usage (provider, bucket, window_start, window_seconds, used, limit_value)
-        SELECT ${provider}, ${rule.bucket}, ${start.toISOString()}::timestamptz, ${rule.windowSeconds}, ${units}, ${rule.limit}
+        SELECT ${provider}, ${rule.bucket}, ${start.toISOString()}::timestamptz, ${seconds}, ${units}, ${rule.limit}
         WHERE ${units}::int <= ${rule.limit}::int
         ON CONFLICT (provider, bucket, window_start) DO UPDATE
           SET used = provider_quota_usage.used + EXCLUDED.used,
@@ -50,12 +68,7 @@ export async function reserveQuota(
           WHERE provider_quota_usage.used + EXCLUDED.used <= EXCLUDED.limit_value
         RETURNING used`);
       if (rows.length === 0) {
-        throw new ProviderQuotaExceededError(
-          provider,
-          rule.bucket,
-          rule.limit,
-          new Date(start.getTime() + rule.windowSeconds * 1000),
-        );
+        throw new ProviderQuotaExceededError(provider, rule.bucket, rule.limit, end);
       }
     }
   });
@@ -79,7 +92,7 @@ export async function getQuotaStatus(
 ): Promise<QuotaStatus[]> {
   const out: QuotaStatus[] = [];
   for (const rule of rules) {
-    const start = windowStart(now, rule.windowSeconds);
+    const { start, end } = ruleWindow(now, rule);
     const [row] = await db.execute<{ used: number }>(sql`
       SELECT used FROM provider_quota_usage
       WHERE provider = ${provider} AND bucket = ${rule.bucket} AND window_start = ${start.toISOString()}::timestamptz`);
@@ -90,7 +103,7 @@ export async function getQuotaStatus(
       used,
       remaining: Math.max(0, rule.limit - used),
       windowStart: start,
-      resetsAt: new Date(start.getTime() + rule.windowSeconds * 1000),
+      resetsAt: end,
     });
   }
   return out;

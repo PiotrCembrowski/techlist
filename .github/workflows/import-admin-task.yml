@@ -81,6 +81,10 @@ jobs:
       WIKIDATA_USER_AGENT: ${{ vars.WIKIDATA_USER_AGENT }}
       UPCITEMDB_ENABLED: ${{ vars.UPCITEMDB_ENABLED }}
       UPCITEMDB_DAILY_BUDGET: ${{ vars.UPCITEMDB_DAILY_BUDGET }}
+      # Neon's free plan meters database transfer (5 GB a month): no database cache of Icecat
+      # sheets, and a monthly request cap (repository variable, else 4,000) (D94).
+      ICECAT_CACHE_HOURS: "0"
+      ICECAT_MONTHLY_LIMIT: ${{ vars.ICECAT_MONTHLY_LIMIT || '4000' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
